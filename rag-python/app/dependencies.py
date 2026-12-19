@@ -50,6 +50,7 @@ def get_grounded_rag_service() -> GroundedRagService:
         retriever=retriever,
         evidence_builder=evidence_builder,
         llm_provider=llm_provider,
+        context_expansion_top_k=settings.context_expansion_top_k,
     )
 
 

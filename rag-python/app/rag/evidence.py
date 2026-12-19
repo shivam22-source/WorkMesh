@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 from app.common.config import get_settings
 from app.contracts.rag_search import RagSearchResultItem
 
-MAX_EVIDENCE_ITEMS = 5
-MAX_SNIPPET_CHARS = 1200
+MAX_EVIDENCE_ITEMS = 8
+MAX_SNIPPET_CHARS = 1500
 
 
 class EvidenceItem(BaseModel):

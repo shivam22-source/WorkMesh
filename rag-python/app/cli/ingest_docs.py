@@ -133,59 +133,105 @@ def _split_md_sections(text: str, file_title: str) -> List[Tuple[str, str]]:
     return [(h, "\n".join(lines).strip()) for h, lines in sections if "\n".join(lines).strip()]
 
 
+def _split_paragraphs_preserving_code(body: str, max_code_lines: int = 25) -> List[str]:
+    """Split markdown body into paragraphs without breaking fenced code blocks.
+
+    Code blocks longer than max_code_lines are clipped to the first max_code_lines lines.
+    """
+    units: List[str] = []
+    buf: List[str] = []
+    in_code = False
+    code_lines: List[str] = []
+    code_fence = ""
+
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not in_code and stripped.startswith("```"):
+            if buf and "\n".join(buf).strip():
+                units.append("\n".join(buf).strip())
+                buf = []
+            in_code = True
+            code_fence = line
+            code_lines = []
+        elif in_code and stripped.startswith("```"):
+            in_code = False
+            if len(code_lines) > max_code_lines:
+                clipped = code_lines[:max_code_lines] + ["# ... (truncated)"]
+                units.append(f"{code_fence}\n" + "\n".join(clipped) + "\n```")
+            else:
+                units.append(f"{code_fence}\n" + "\n".join(code_lines) + "\n```")
+            code_lines = []
+        elif in_code:
+            code_lines.append(line)
+        else:
+            if not stripped:
+                if buf and "\n".join(buf).strip():
+                    units.append("\n".join(buf).strip())
+                    buf = []
+            else:
+                buf.append(line)
+
+    if buf and "\n".join(buf).strip():
+        units.append("\n".join(buf).strip())
+    if in_code and code_lines:
+        clipped = code_lines[:max_code_lines]
+        units.append(f"{code_fence}\n" + "\n".join(clipped) + "\n```")
+    return units
+
+
 def chunk_markdown_file(
     text: str,
     file_title: str,
-    min_words: int = 200,
-    max_words: int = 400,
+    min_words: int = 120,
+    max_words: int = 180,
 ) -> List[Tuple[str, str]]:
-    """Chunk a Markdown file by headings/paragraphs into ~200-400 word chunks with heading path."""
+    """Chunk each Markdown section independently (~150-200 tokens) with its own heading path."""
     sections = _split_md_sections(text, file_title)
     if not sections:
         return []
 
-    units: List[Tuple[str, str]] = []
+    final_chunks: List[Tuple[str, str]] = []
     for heading_path, body in sections:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", body) if p.strip()]
-        for p in paras:
-            words = p.split()
-            if len(words) <= max_words:
-                units.append((heading_path, p))
-            else:
+        # Remove the raw leading heading line from body since heading_path is prepended
+        body_lines = body.splitlines()
+        if body_lines and HEADING_RE.match(body_lines[0].strip()):
+            body_clean = "\n".join(body_lines[1:]).strip()
+        else:
+            body_clean = body.strip()
+        if not body_clean:
+            continue
+
+        paras = _split_paragraphs_preserving_code(body_clean, max_code_lines=25)
+        if not paras:
+            continue
+
+        buf_parts: List[str] = []
+        buf_words = 0
+        for para in paras:
+            p_words = len(para.split())
+            if p_words > max_words and not para.strip().startswith("```"):
+                if buf_parts:
+                    final_chunks.append((heading_path, f"{heading_path}\n\n" + "\n\n".join(buf_parts)))
+                    buf_parts = []
+                    buf_words = 0
+                words = para.split()
                 for i in range(0, len(words), max_words):
-                    units.append((heading_path, " ".join(words[i : i + max_words])))
+                    piece = " ".join(words[i : i + max_words])
+                    final_chunks.append((heading_path, f"{heading_path}\n\n{piece}"))
+                continue
 
-    raw_chunks: List[Tuple[str, str]] = []
-    buf_heading = units[0][0]
-    buf_parts: List[str] = []
-    buf_words = 0
+            if buf_parts and buf_words + p_words > max_words:
+                final_chunks.append((heading_path, f"{heading_path}\n\n" + "\n\n".join(buf_parts)))
+                buf_parts = [para]
+                buf_words = p_words
+            else:
+                buf_parts.append(para)
+                buf_words += p_words
 
-    for heading_path, para in units:
-        p_words = len(para.split())
-        if buf_parts and buf_words + p_words > max_words:
-            raw_chunks.append((buf_heading, "\n\n".join(buf_parts)))
-            buf_heading = heading_path
-            buf_parts = [para]
-            buf_words = p_words
-        else:
-            if not buf_parts:
-                buf_heading = heading_path
-            buf_parts.append(para)
-            buf_words += p_words
+        if buf_parts:
+            final_chunks.append((heading_path, f"{heading_path}\n\n" + "\n\n".join(buf_parts)))
 
-        if buf_words >= min_words and buf_parts:
-            raw_chunks.append((buf_heading, "\n\n".join(buf_parts)))
-            buf_parts = []
-            buf_words = 0
-
-    if buf_parts:
-        if raw_chunks and buf_words < min_words // 2 and len(raw_chunks[-1][1].split()) + buf_words <= max_words + 80:
-            prev_h, prev_t = raw_chunks[-1]
-            raw_chunks[-1] = (prev_h, prev_t + "\n\n" + "\n\n".join(buf_parts))
-        else:
-            raw_chunks.append((buf_heading, "\n\n".join(buf_parts)))
-
-    return [(h, f"{h}\n\n{body}") for h, body in raw_chunks]
+    return final_chunks
 
 
 def _extract_title(text: str, fallback: str) -> str:
@@ -200,8 +246,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ingest a folder of Markdown (.md) files into WorkMesh.")
     parser.add_argument("--dir", required=True, help="Directory containing .md files")
     parser.add_argument("--env-file", default=None, help="Optional .env file path")
-    parser.add_argument("--min-words", type=int, default=200)
-    parser.add_argument("--max-words", type=int, default=400)
+    parser.add_argument("--min-words", type=int, default=120)
+    parser.add_argument("--max-words", type=int, default=180)
     args = parser.parse_args()
 
     if args.env_file:

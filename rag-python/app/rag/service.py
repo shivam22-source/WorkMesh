@@ -6,6 +6,7 @@ import re
 import time
 from typing import List, Optional, Tuple
 
+from app.common.config import get_settings
 from app.contracts.rag_ask import CitationItem, RagAskRequest, RagAskResponse
 from app.rag.citations import CitationExtractor
 from app.rag.evidence import EvidenceBuilder, EvidenceContext
@@ -42,12 +43,18 @@ class GroundedRagService:
         evidence_builder: Optional[EvidenceBuilder] = None,
         llm_provider: Optional[LlmProvider] = None,
         citation_extractor: Optional[CitationExtractor] = None,
+        context_expansion_top_k: Optional[int] = None,
     ):
         self.retriever = retriever
         self.reranker = reranker or DeterministicReranker(repository=getattr(retriever, "repository", None))
         self.evidence_builder = evidence_builder or EvidenceBuilder()
         self.llm_provider = llm_provider or MockLlmProvider()
         self.citation_extractor = citation_extractor or CitationExtractor()
+        self.context_expansion_top_k = (
+            context_expansion_top_k
+            if context_expansion_top_k is not None
+            else get_settings().context_expansion_top_k
+        )
 
     def ask(self, request: RagAskRequest) -> RagAskResponse:
         """Process a user question through Grounded RAG with permission isolation and citations.
@@ -135,9 +142,17 @@ class GroundedRagService:
         )
         rerank_ms = round((time.perf_counter() - t_rerank_start) * 1000, 2)
 
+        # 3b. Permission-filtered context expansion (top-k DOCS chunks -> chunk_index + 1)
+        expanded_candidates = self._expand_docs_neighbors(
+            reranked_candidates,
+            user_id=request.user_id,
+            group_ids=request.group_ids,
+            source_types=request.source_types,
+        )
+
         # 4. Evidence Builder
         t_evidence_start = time.perf_counter()
-        context = self.evidence_builder.build(reranked_candidates)
+        context = self.evidence_builder.build(expanded_candidates)
         evidence_ms = round((time.perf_counter() - t_evidence_start) * 1000, 2)
         if not context.items:
             total_ms = round((time.perf_counter() - t_start) * 1000, 2)
@@ -262,3 +277,60 @@ class GroundedRagService:
         answer = trimmed
         citations = self.citation_extractor.extract_citations(answer, context)
         return answer, citations
+
+    def _expand_docs_neighbors(
+        self,
+        candidates,
+        *,
+        user_id: Optional[str],
+        group_ids: Optional[List[str]],
+        source_types: Optional[List[str]],
+    ):
+        """Append permission-filtered (chunk_index + 1) neighbors for top-k DOCS chunks."""
+        repo = getattr(self.retriever, "repository", None)
+        if not repo or self.context_expansion_top_k <= 0 or not candidates:
+            return candidates
+
+        docs_top = [c for c in candidates if c.source_type == "DOCS"][: self.context_expansion_top_k]
+        if not docs_top:
+            return candidates
+
+        pos_map = repo.get_chunk_positions(
+            [c.chunk_id for c in docs_top],
+            user_id=user_id,
+            group_ids=group_ids,
+        )
+        next_pairs = [(doc_id, idx + 1) for doc_id, idx in pos_map.values()]
+        if not next_pairs:
+            return candidates
+
+        neighbors = repo.get_next_chunks(
+            next_pairs,
+            user_id=user_id,
+            group_ids=group_ids,
+            source_types=source_types,
+        )
+        neighbor_by_doc_idx = {}
+        # Map back using chunk_id suffix or position query
+        next_pos_map = repo.get_chunk_positions(
+            [n.chunk_id for n in neighbors],
+            user_id=user_id,
+            group_ids=group_ids,
+        )
+        for n in neighbors:
+            if n.chunk_id in next_pos_map:
+                neighbor_by_doc_idx[next_pos_map[n.chunk_id]] = n
+
+        merged = []
+        seen_ids = set()
+        for c in candidates:
+            if c.chunk_id not in seen_ids:
+                merged.append(c)
+                seen_ids.add(c.chunk_id)
+            if c.chunk_id in pos_map:
+                doc_id, idx = pos_map[c.chunk_id]
+                nbr = neighbor_by_doc_idx.get((doc_id, idx + 1))
+                if nbr and nbr.chunk_id not in seen_ids:
+                    merged.append(nbr)
+                    seen_ids.add(nbr.chunk_id)
+        return merged

@@ -12,7 +12,20 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from app.chunking.models import CanonicalChunk
 from app.common.config import get_settings
 from app.connectors.common.models import AclReference, RawSourceItem
+from app.common.config import get_settings
 from app.contracts.rag_search import RagSearchResultItem
+
+
+def _default_snippet_max_chars() -> int:
+    try:
+        return get_settings().retrieval_snippet_max_chars
+    except Exception:
+        return 1500
+
+
+def _clip_snippet(content: str, max_len: Optional[int] = None) -> str:
+    limit = max_len if max_len is not None else _default_snippet_max_chars()
+    return content[:limit].strip() + ("..." if len(content) > limit else "")
 from app.graph.models import Entity, EntityType, Relationship, RelationshipType
 from app.indexing.models import SyncStateRecord
 from app.normalization.models import CanonicalDocument
@@ -266,6 +279,25 @@ class KnowledgeRepository(ABC):
     def check_health(self) -> bool:
         """Verify repository health / database connectivity."""
         ...
+
+    def get_chunk_positions(
+        self,
+        chunk_ids: List[str],
+        user_id: Optional[str] = None,
+        group_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Tuple[str, int]]:
+        """Return {chunk_id: (document_id, chunk_index)} for authorized chunks."""
+        return {}
+
+    def get_next_chunks(
+        self,
+        doc_index_pairs: List[Tuple[str, int]],
+        user_id: Optional[str] = None,
+        group_ids: Optional[List[str]] = None,
+        source_types: Optional[List[str]] = None,
+    ) -> List[RagSearchResultItem]:
+        """Return authorized neighbor chunks matching (document_id, chunk_index)."""
+        return []
 
 
 class InMemoryKnowledgeRepository(KnowledgeRepository):
@@ -938,8 +970,9 @@ class InMemoryKnowledgeRepository(KnowledgeRepository):
         scored_items.sort(key=lambda x: (-x[0], x[1], x[2]))
         return [x[3] for x in scored_items[:limit]]
 
-    def _build_snippet(self, content: str, query_terms: List[str], max_len: int = 300) -> str:
-        if len(content) <= max_len:
+    def _build_snippet(self, content: str, query_terms: List[str], max_len: Optional[int] = None) -> str:
+        limit = max_len if max_len is not None else _default_snippet_max_chars()
+        if len(content) <= limit:
             return content
         lower_content = content.lower()
         first_pos = -1
@@ -949,10 +982,10 @@ class InMemoryKnowledgeRepository(KnowledgeRepository):
                 first_pos = pos
 
         if first_pos == -1 or first_pos < 40:
-            return content[:max_len].strip() + "..."
+            return content[:limit].strip() + "..."
 
         start = max(0, first_pos - 40)
-        end = min(len(content), start + max_len)
+        end = min(len(content), start + limit)
         prefix = "..." if start > 0 else ""
         suffix = "..." if end < len(content) else ""
         return prefix + content[start:end].strip() + suffix
@@ -1008,7 +1041,7 @@ class InMemoryKnowledgeRepository(KnowledgeRepository):
             cosine_similarity = dot / (q_norm * c_norm)
             score = round(float(cosine_similarity), 4)
 
-            snippet = chunk.content[:300].strip() + ("..." if len(chunk.content) > 300 else "")
+            snippet = _clip_snippet(chunk.content)
 
             item = RagSearchResultItem(
                 chunk_id=chunk.id,
@@ -2292,7 +2325,7 @@ class PostgresKnowledgeRepository(KnowledgeRepository):
                     for row in rows:
                         chunk_id, doc_id, src_type, title, content, url, author, score = row
                         seen_ids.add(chunk_id)
-                        snippet = content[:300].strip() + ("..." if len(content) > 300 else "")
+                        snippet = _clip_snippet(content)
                         results.append(
                             RagSearchResultItem(
                                 chunk_id=chunk_id,
@@ -2348,7 +2381,7 @@ class PostgresKnowledgeRepository(KnowledgeRepository):
                         cur.execute(or_sql, tuple(or_params))
                         for row in cur.fetchall():
                             chunk_id, doc_id, src_type, title, content, url, author, score = row
-                            snippet = content[:300].strip() + ("..." if len(content) > 300 else "")
+                            snippet = _clip_snippet(content)
                             results.append(
                                 RagSearchResultItem(
                                     chunk_id=chunk_id,
@@ -2485,7 +2518,7 @@ class PostgresKnowledgeRepository(KnowledgeRepository):
                             rows = cur.fetchall()
                         for row in rows:
                             chunk_id, doc_id, src_type, title, content, url, author, score = row
-                            snippet = content[:300].strip() + ("..." if len(content) > 300 else "")
+                            snippet = _clip_snippet(content)
                             results.append(
                                 RagSearchResultItem(
                                     chunk_id=chunk_id,
@@ -2503,6 +2536,96 @@ class PostgresKnowledgeRepository(KnowledgeRepository):
         except Exception as e:
             logger.error("postgres_search_vector_failed err=%s", e)
             raise DatabaseUnavailableError(f"Database query failed: {e}") from e
+        return results
+
+    def get_chunk_positions(
+        self,
+        chunk_ids: List[str],
+        user_id: Optional[str] = None,
+        group_ids: Optional[List[str]] = None,
+    ) -> Dict[str, Tuple[str, int]]:
+        """Return {chunk_id: (document_id, chunk_index)} for authorized chunks."""
+        if not chunk_ids:
+            return {}
+        acl_clause, acl_params = build_acl_where_clause(
+            user_id=user_id,
+            group_ids=group_ids,
+            doc_alias="d",
+            chunk_alias="c",
+            acl_alias="a",
+        )
+        sql = f"""
+            SELECT c.id, c.document_id, c.chunk_index
+            FROM chunks c
+            JOIN documents d ON c.document_id = d.id
+            WHERE c.id = ANY(%s) AND {acl_clause};
+        """
+        with self._get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple([chunk_ids] + acl_params))
+                return {row[0]: (row[1], int(row[2])) for row in cur.fetchall()}
+
+    def get_next_chunks(
+        self,
+        doc_index_pairs: List[Tuple[str, int]],
+        user_id: Optional[str] = None,
+        group_ids: Optional[List[str]] = None,
+        source_types: Optional[List[str]] = None,
+    ) -> List[RagSearchResultItem]:
+        """Return authorized neighbor chunks matching (document_id, chunk_index) using ACL pushdown."""
+        if not doc_index_pairs:
+            return []
+        acl_clause, acl_params = build_acl_where_clause(
+            user_id=user_id,
+            group_ids=group_ids,
+            doc_alias="d",
+            chunk_alias="c",
+            acl_alias="a",
+        )
+        pair_clauses = ["(c.document_id = %s AND c.chunk_index = %s)" for _ in doc_index_pairs]
+        pair_params: List[Any] = []
+        for doc_id, idx in doc_index_pairs:
+            pair_params.extend([doc_id, idx])
+
+        where_clauses = [f"({' OR '.join(pair_clauses)})", acl_clause]
+        params: List[Any] = pair_params + acl_params
+        if source_types:
+            where_clauses.append("d.source_type = ANY(%s)")
+            params.append(source_types)
+
+        sql = f"""
+            SELECT
+                c.id,
+                c.document_id,
+                d.source_type,
+                COALESCE(d.title, ''),
+                c.content,
+                COALESCE(d.url, ''),
+                d.author
+            FROM chunks c
+            JOIN documents d ON c.document_id = d.id
+            WHERE {" AND ".join(where_clauses)}
+            ORDER BY c.document_id, c.chunk_index;
+        """
+        with self._get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                results: List[RagSearchResultItem] = []
+                for row in cur.fetchall():
+                    chunk_id, doc_id, src_type, title, content, url, author = row
+                    results.append(
+                        RagSearchResultItem(
+                            chunk_id=chunk_id,
+                            document_id=doc_id,
+                            source_type=src_type,
+                            title=title,
+                            snippet=_clip_snippet(content),
+                            source_url=url,
+                            author=author,
+                            score=0.0,
+                        )
+                    )
+                return results
         return results
 
     def record_audit_event(
