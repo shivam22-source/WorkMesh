@@ -57,7 +57,7 @@ For production JWT authentication using `scripts/make_token.py` (Linux/macOS and
 
 ## Tests
 
-Run the self-contained offline test suite (401 passed with model weights cached, or 397 passed and 4 deselected with `-m "not real_model"`):
+Run the self-contained offline test suite (397 passed with live `test_knowledge` PostgreSQL and cached weights, or 386 passed and 11 DB tests skipped offline; 4 deselected with `-m "not real_model"`):
 
 ```bash
 # Linux / macOS:
@@ -78,8 +78,8 @@ cd rag-python; .\.venv\Scripts\pytest.exe tests
 | **Graph Reranking** | **Experimental (`off` by default)** | Yielded 0.00 pp Recall@5 gain over baseline hybrid (flat at dev 74.2% and held-out 80.0%) while adding latency (+18–30 ms p50); stays off by default. |
 | **Cross-Encoder Reranker** | **Optional (`off` by default)** | `cross-encoder/ms-marco-MiniLM-L-6-v2` over top-50 ACL candidates. Kept off due to 4.3x CPU latency increase (`203 -> 871 ms`). |
 | **Pushdown Security & RBAC** | **Real** | SQL semi-join filtering inside PostgreSQL before LIMIT. Prod mode enforces signed JWTs (`sub`, `role`, `groups`). |
-| **LLM Provider Layer** | **Pluggable (`mock`, `gemini`, `anthropic`)** | Deterministic mock default (`mock-grounded-v1`). Anthropic and Gemini providers implemented and test-mocked, not live-tested in evals. |
-| **Corpus & Connectors** | **Synthetic / Fixtures** | 10k chunks across 2.5k docs and 12.5k ACL rules. GitHub, Slack, and Email ingest from local JSON fixtures. |
+| **LLM Provider Layer** | **Pluggable (`mock`, `gemini`, `anthropic`)** | Deterministic mock default (`mock-grounded-v1`). `gemini` (`gemini-3.5-flash-lite`) live-tested on FastAPI docs and fixture Q&A; `anthropic` implemented and test-mocked. |
+| **Corpus & Connectors** | **Synthetic + Markdown Docs (`DOCS`)** | 10k synthetic chunks (`GITHUB`, `SLACK`, `EMAIL` fixtures) + live GitHub API (`sync_real_github.py`) + Markdown folder ingestion (`app.cli.ingest_docs`, tested on 159 FastAPI docs / 2,293 chunks). |
 
 ---
 
@@ -88,10 +88,22 @@ cd rag-python; .\.venv\Scripts\pytest.exe tests
 1. **Synthetic Corpus**: Evaluated on 10,000 template-generated chunks across 2,500 documents and 12,500 ACL rules; not real company data.
 2. **Gold Chunk Characteristics**: Benchmark gold chunks are primarily single-sentence, handwritten reference passages.
 3. **Dev Split Parameter Tuning**: HNSW parameters (`ef_search=200`) and routing weights were tuned on the 60 dev queries; held-out 30-query split demonstrates no strong evidence of overfitting (held-out CI overlaps dev) (80.0% R@5 [66.7, 91.7], 0.7933 nDCG@10).
-4. **Mock Default LLM**: Rule-grounded deterministic mock provider ensures reproducible, zero-cost tests without external network dependencies.
+4. **Mock Default LLM**: Rule-grounded deterministic mock provider ensures reproducible, zero-cost tests without external network dependencies (live `gemini` verified separately via `.env`).
 5. **Fixture Connectors**: GitHub, Slack, and Email connectors ingest from local JSON fixtures rather than live SaaS OAuth APIs.
 6. **Token-Claim Staleness**: Group memberships in JWT claims remain stale until token expiration or refresh.
 7. **Single-Node Architecture & CPU Embeddings**: Single-node PostgreSQL deployment; CPU neural embeddings are the primary throughput bottleneck under load.
+
+---
+
+## Real-Data & Live Gemini Validation
+
+In addition to the 10k synthetic benchmark above, WorkMesh was validated on **159 real FastAPI Markdown docs (2,293 section-level chunks)** using `app.cli.ingest_docs` with **live Gemini (`gemini-3.5-flash-lite`)**, `retrieval_snippet_max_chars=1500`, `evidence_max_items=8`, and permission-filtered `chunk_index + 1` context expansion (`context_expansion_top_k=3`):
+
+| Evaluation Dimension | Result | Details | Source |
+|---|---|---|---|
+| **File-Level Retrieval (`n=16` eng queries)** | **87.5% R@5** | **68.8% R@1 (11/16)**, **87.5% R@5 (14/16)**, **0.7552 MRR** (exact heading-level: 12.5% R@1, 50.0% R@5, 0.2943 MRR) | [`results_docs_v3.md`](results_docs_v3.md) |
+| **Live Gemini `/ask` (`DOCS` filter)** | **14 / 16 Answered** | Grounded answers with inline citations; out-of-scope refusal (`2/2` on `NONE` queries in v2) | [`results_docs_v3.md`](results_docs_v3.md), [`results_docs_v2.md`](results_docs_v2.md) |
+| **Executive ACL Isolation** | **PASS (2/2)** | `advanced/settings.md` & `tutorial/security/oauth2-jwt.md`: **0 leaks** to `employee_42`; both **answered** for `group_executives` | [`results_docs_v3.md`](results_docs_v3.md) |
 
 ---
 

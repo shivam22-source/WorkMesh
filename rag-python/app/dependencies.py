@@ -6,6 +6,7 @@ from app.agent.service import AgentService
 from app.common.config import get_settings
 from app.indexing.repository import KnowledgeRepository, PostgresKnowledgeRepository
 from app.rag.cross_encoder_reranker import CrossEncoderReranker
+from app.rag.evidence import EvidenceBuilder
 from app.rag.llm import get_llm_provider
 from app.rag.service import GroundedRagService
 from app.retrieval.hybrid import HybridRetriever
@@ -41,7 +42,16 @@ def get_grounded_rag_service() -> GroundedRagService:
     settings = get_settings()
     retriever = get_hybrid_retriever()
     llm_provider = get_llm_provider(settings)
-    return GroundedRagService(retriever=retriever, llm_provider=llm_provider)
+    evidence_builder = EvidenceBuilder(
+        max_items=settings.evidence_max_items,
+        max_snippet_chars=settings.evidence_max_snippet_chars,
+    )
+    return GroundedRagService(
+        retriever=retriever,
+        evidence_builder=evidence_builder,
+        llm_provider=llm_provider,
+        context_expansion_top_k=settings.context_expansion_top_k,
+    )
 
 
 @lru_cache(maxsize=1)

@@ -31,28 +31,24 @@ class EmailNormalizer:
         # Format date string in UTC
         date_str = raw_item.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
 
-        # Build clean structured Markdown representing the email
+        # Build clean structured Markdown with body first so chunk truncation never hides the message
         sections = [
             f"# Email: {raw_item.title or 'No Subject'}",
-            f"**Message-ID:** `{message_id}` | **Thread-ID:** `{thread_id}`",
-            f"**From:** `{from_addr}`",
-            f"**To:** {', '.join(f'`{t}`' for t in to_addrs) if to_addrs else 'None'}",
+            f"## Message Body\n\n{raw_item.raw_content.strip()}",
+            f"**From:** `{from_addr}` | **To:** {', '.join(f'`{t}`' for t in to_addrs) if to_addrs else 'None'} | **Date:** `{date_str}`",
         ]
 
         if cc_addrs:
             sections.append(f"**Cc:** {', '.join(f'`{c}`' for c in cc_addrs)}")
 
         sections.extend([
-            f"**Date:** `{date_str}`",
+            f"**Message-ID:** `{message_id}` | **Thread-ID:** `{thread_id}`",
             f"**Folder:** `{folder}` | **Mailbox:** `{mailbox}`",
             f"**Source Link:** {raw_item.source_url}",
         ])
 
         if all_tickets:
             sections.append(f"**Referenced Tickets:** {', '.join(all_tickets)}")
-
-        # Body section
-        sections.append(f"## Message Body\n\n{raw_item.raw_content.strip()}")
 
         # Attachments section (metadata references only; no binary ingestion)
         if attachments:

@@ -135,6 +135,12 @@ class Settings(BaseSettings):
     gemini_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
 
+    # Evidence builder & retrieval snippet settings
+    retrieval_snippet_max_chars: int = 1500
+    evidence_max_items: int = 8
+    evidence_max_snippet_chars: int = 1500
+    context_expansion_top_k: int = 3
+
     # Backpressure & concurrency limits
     search_concurrency_limit: int = 15
     search_retry_after_seconds: int = 1

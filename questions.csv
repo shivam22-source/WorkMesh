@@ -1,0 +1,21 @@
+question,gold_file,gold_heading
+"How do I run some code after sending the response, like sending an email?",tutorial/background-tasks.md,Using `BackgroundTasks` { #using-backgroundtasks }
+"How can a frontend on a different domain call my API?",tutorial/cors.md,Use `CORSMiddleware` { #use-corsmiddleware }
+"How do I return an error with a specific status code from an endpoint?",tutorial/handling-errors.md,Use `HTTPException` { #use-httpexception }
+"How do I accept an uploaded file in a request?",tutorial/request-files.md,File Parameters with `UploadFile` { #file-parameters-with-uploadfile }
+"How can I share logic like pagination parameters across many endpoints?",tutorial/dependencies/index.md,"Create a dependency, or ""dependable"" { #create-a-dependency-or-dependable }"
+"How do I make sure a database session is closed after the request finishes?",tutorial/dependencies/dependencies-with-yield.md,A database dependency with `yield` { #a-database-dependency-with-yield }
+"How do I run startup code once when the app starts, such as loading a model?",advanced/lifespan.md,Use a lifespan context manager { #use-a-lifespan-context-manager }
+"How do I test my API without starting a real server?",tutorial/testing.md,Using `TestClient` { #using-testclient }
+"How do I split a large app into multiple files?",tutorial/bigger-applications.md,`APIRouter` { #apirouter }
+"How do I stop a response from including a user's password field?",tutorial/response-model.md,Add an output model { #add-an-output-model }
+"How do I package my app in a container image?",deployment/docker.md,Build a Docker Image for FastAPI { #build-a-docker-image-for-fastapi }
+"When should I use async def versus plain def for my endpoints?",async.md,In a hurry? { #in-a-hurry }
+"How do I send real-time two-way messages between browser and server?",advanced/websockets.md,Create a `websocket` { #create-a-websocket }
+"How do I protect an endpoint so only logged-in users with a bearer token can call it?",tutorial/security/first-steps.md;tutorial/security/get-current-user.md,Use it { #use-it };Get Current User { #get-current-user }
+"How do I serve my app behind a reverse proxy with HTTPS and a path prefix?",advanced/behind-a-proxy.md;deployment/https.md,Proxy with a stripped path prefix { #proxy-with-a-stripped-path-prefix };About HTTPS { #about-https }
+"How do I keep my app restarting after a crash and use several CPU cores?",deployment/concepts.md;deployment/server-workers.md,Restarts { #restarts };Multiple Workers { #multiple-workers }
+"How do I hash user passwords and issue JWT access tokens?",tutorial/security/oauth2-jwt.md,Hash and verify the passwords { #hash-and-verify-the-passwords }
+"How do I load configuration like API keys from environment variables?",advanced/settings.md,Create the `Settings` object { #create-the-settings-object }
+"How do I add rate limiting to my endpoints?",NONE,NONE
+"How do I train a scikit-learn model inside my FastAPI app?",NONE,NONE
