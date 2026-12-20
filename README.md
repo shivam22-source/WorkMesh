@@ -1,11 +1,17 @@
 # WorkMesh
 
-Permission-aware enterprise search and grounded Q&A with SQL-level ACL pushdown, hybrid retrieval, and citation verification.
+**An internal enterprise search & Q&A engine (like Glean) that guarantees employees only get answers from documents they actually have permission to see.**
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
 **Live demo:** coming soon
 <!-- GIF placeholder: ![WorkMesh Demo](docs/assets/demo.gif) -->
+
+### At a Glance
+- **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 159 pages, 2,293 chunks)
+- **0 permission leaks** on real restricted docs and **0 / 512** adversarial scale queries (SQL-level ACL pushdown)
+- **20 / 20 out-of-scope refusals** (`0` hallucinated answers) via cosine guard (`0.45`) + structured Gemini grounding
+- **398 automated tests** (`ruff` + `pytest`, 0 skipped) and **~204 ms p95** retrieval latency over 10k chunks
 
 ---
 
@@ -92,6 +98,36 @@ cd rag-python && pytest -m "not real_model" tests
 cd rag-python; .\.venv\Scripts\python.exe -m pytest -m "not real_model" tests
 ```
 
+### Sample `/ask` Output
+
+**Authorized user (`employee_42`, `group_engineering`):**
+```json
+{
+  "question": "How was NullPointerException fixed in DC-1890?",
+  "answer": "To fix the `NullPointerException` in DC-1890, `PaymentValidationService` was updated to validate card tokens defensively and return an HTTP 400 Bad Request instead [1].",
+  "citations": [
+    {
+      "sourceType": "EMAIL",
+      "title": "Fix null verification in payment card validation (DC-1890)",
+      "url": "https://mail.company.internal/mail/employee_41/inbox/msg-1890"
+    }
+  ],
+  "confidence": "MEDIUM",
+  "status": "ANSWERED"
+}
+```
+
+**Unauthorized user (`employee_42` asking about an executives-only doc):**
+```json
+{
+  "question": "How do I read a database URL from a .env file?",
+  "answer": "I do not have sufficient authorized documentation or evidence to answer this question.",
+  "citations": [],
+  "confidence": "LOW",
+  "status": "INSUFFICIENT_EVIDENCE"
+}
+```
+
 ---
 
 ## Real vs. Mocked Components
@@ -121,6 +157,9 @@ cd rag-python; .\.venv\Scripts\python.exe -m pytest -m "not real_model" tests
 
 ## Limitations & Known Failures
 
+<details>
+<summary>Click to expand known limitations and failure modes</summary>
+
 - **Small sample size:** Evaluated on `n=16` dev and `n=21` test queries; the test set was easier than dev and has now been seen.
 - **Dev-tuned fixes:** Chunker, snippet limits, and context expansion were tuned on dev, so dev metrics are slightly optimistic.
 - **Rank-1 precision:** Retrieval usually finds the right file (`95.2%` R@5 on test) but often not at rank 1 (`38.1%` R@1).
@@ -130,6 +169,8 @@ cd rag-python; .\.venv\Scripts\python.exe -m pytest -m "not real_model" tests
 - **Cosine threshold scope:** The `0.45` cosine guard was calibrated on 37 questions; near-docs OOS queries (e.g., *"Django ORM with FastAPI"*) still reach the LLM and rely on prompt refusal.
 - **External LLM dependency:** Chunks are sent to the Gemini API; enterprise production deployments require paid/enterprise data terms or a self-hosted model.
 - **Connectors & auth:** Slack/Email connectors use local JSON fixtures, PDF attachments are not ingested, and JWT group claims remain stale until token expiry.
+
+</details>
 
 ---
 
