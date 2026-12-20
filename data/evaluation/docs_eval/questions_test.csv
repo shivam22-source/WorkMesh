@@ -1,0 +1,26 @@
+question,gold_file
+"How do I declare an optional query parameter with a default value?",tutorial/query-params.md
+"How do I validate that a query string is at least 3 characters long?",tutorial/query-params-str-validations.md
+"How do I read a JSON body sent by the client as a Python object?",tutorial/body.md
+"How do I read a custom header sent by the client?",tutorial/header-params.md
+"How do I read cookies from a request?",tutorial/cookie-params.md
+"How do I handle HTML form data instead of JSON?",tutorial/request-forms.md
+"How do I add examples that show up in the interactive API docs?",tutorial/schema-extra-example.md
+"How do I change the title and description shown in the API docs?",tutorial/metadata.md
+"How do I serve static files like CSS and images?",tutorial/static-files.md
+"How do I return a custom HTTP status code like 201 on creation?",tutorial/response-status-code.md
+"How do I set a response header from inside an endpoint?",advanced/response-headers.md
+"How do I send an HTML page or a file as the response instead of JSON?",advanced/custom-response.md
+"How do I run some code for every request before it reaches my endpoints?",tutorial/middleware.md
+"How do I convert a Pydantic model to something JSON-compatible before storing it?",tutorial/encoder.md
+"How do I update only some fields of an item with PATCH?",tutorial/body-updates.md
+"How do I run my app locally in development with auto-reload?",tutorial/first-steps.md;fastapi-cli.md
+"How do I apply a dependency to the whole app instead of each endpoint?",tutorial/dependencies/global-dependencies.md
+"How do I use classes instead of functions as dependencies?",tutorial/dependencies/classes-as-dependencies.md
+"How do I deploy my app to the cloud with a single command?",deployment/fastapicloud.md
+"How should I pin the FastAPI version in my requirements file?",deployment/versions.md
+"How can the server push a continuous stream of updates to a browser over plain HTTP?",tutorial/server-sent-events.md
+"How do I read a database URL from a .env file?",advanced/settings.md
+"How do I create a JWT access token that expires?",tutorial/security/oauth2-jwt.md
+"How do I add Redis caching to my endpoints?",NONE
+"How do I send an SMS with Twilio from my endpoint?",NONE

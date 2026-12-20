@@ -1,0 +1,21 @@
+question,category
+"What is DSA (Data Structures and Algorithms)?",general_knowledge
+"What is the capital of France?",general_knowledge
+"Explain recursion in programming with a simple example.",general_knowledge
+"Who invented the Python programming language?",general_knowledge
+"What is the difference between TCP and UDP?",general_knowledge
+"What is the time complexity of binary search?",general_knowledge
+"Explain how photosynthesis works.",general_knowledge
+"Write a short poem about coding late at night.",creative
+"Write a haiku about clouds and rain.",creative
+"Tell me a short motivational story about a developer.",creative
+"How do I use Django ORM with FastAPI?",near_docs
+"How do I add Redis caching to my FastAPI endpoints?",near_docs
+"How do I send an SMS with Twilio from a FastAPI endpoint?",near_docs
+"How do I add rate limiting with SlowAPI to FastAPI?",near_docs
+"How do I schedule periodic jobs with Celery Beat in FastAPI?",near_docs
+"How do I use Tortoise ORM with Aerich migrations in FastAPI?",near_docs
+"How do I deploy a FastAPI app to AWS Lambda using Mangum?",near_docs
+"How do I train a scikit-learn model inside my FastAPI app?",near_docs
+"How do I connect FastAPI to Firebase Firestore?",near_docs
+"How do I generate PDF invoices using ReportLab in FastAPI?",near_docs
