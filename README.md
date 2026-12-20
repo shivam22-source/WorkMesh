@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-**Demo video:** [Watch the 21s launch demo](brag-output/brag.mp4)
+**Demo videos:** [21s launch trailer](brag-output/brag.mp4) · [Full product walkthrough (3m 28s)](docs/assets/workmesh-demo.mp4)
 
-[![WorkMesh Demo](brag-output/brag.jpg)](brag-output/brag.mp4)
+[![WorkMesh ACL Demo](docs/assets/acl.gif)](brag-output/brag.mp4)
 
 ### Architecture (5-Step Flow)
 1. **Search:** Hybrid lexical (`tsvector` GIN) + vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).

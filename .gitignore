@@ -28,3 +28,4 @@ Thumbs.db
 # ---- Node / Frontend / Hyperframes ----
 node_modules/
 .hyperframes/
+my-demo-video/
