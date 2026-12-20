@@ -12,8 +12,13 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from app.chunking.models import CanonicalChunk
 from app.common.config import get_settings
 from app.connectors.common.models import AclReference, RawSourceItem
-from app.common.config import get_settings
 from app.contracts.rag_search import RagSearchResultItem
+from app.graph.models import Entity, EntityType, Relationship, RelationshipType
+from app.indexing.models import SyncStateRecord
+from app.normalization.models import CanonicalDocument
+from app.security.acl import build_acl_where_clause, has_read_permission
+
+logger = logging.getLogger(__name__)
 
 
 def _default_snippet_max_chars() -> int:
@@ -26,12 +31,6 @@ def _default_snippet_max_chars() -> int:
 def _clip_snippet(content: str, max_len: Optional[int] = None) -> str:
     limit = max_len if max_len is not None else _default_snippet_max_chars()
     return content[:limit].strip() + ("..." if len(content) > limit else "")
-from app.graph.models import Entity, EntityType, Relationship, RelationshipType
-from app.indexing.models import SyncStateRecord
-from app.normalization.models import CanonicalDocument
-from app.security.acl import build_acl_where_clause, has_read_permission
-
-logger = logging.getLogger(__name__)
 
 
 class DatabaseUnavailableError(Exception):
