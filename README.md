@@ -51,16 +51,6 @@ Evaluated on **158 FastAPI Markdown docs (1,366 chunks)** with live Gemini synth
 - **Out-of-scope protection:** **20/20** out-of-scope queries cleanly refused (`0` hallucinations).
 
 ---
-
-## Interactive Demo UI (`frontend/`)
-
-WorkMesh includes a **React + Vite + Tailwind** workspace in [`frontend/`](frontend/) wired directly to `/api/v1/ask` and `/api/v1/search`:
-- **Ask AI & Search views:** Inline clickable `[n]` citation chips, expandable **Sources** drawer with chunk snippets, and measured latency + status badges (`ANSWERED`, `INSUFFICIENT_EVIDENCE`, `ERROR`).
-- **Role-switching & ACL comparison:** Built-in persona switcher (`employee_42`, `exec_01`, `employee_dave`, `employee_carol`), per-user recent history, and *"Ask the same question as"* comparison chips.
-- **Production-mode demo proxy (`frontend/server.mjs`):** Mints short-lived HS256 JWTs for whitelisted demo users when `AUTH_MODE=prod` (with per-IP rate limiting and daily Gemini caps; API keys stay server-side).
-
----
-
 ## Quick Start
 
 ### Option A: Docker (API + PostgreSQL)
