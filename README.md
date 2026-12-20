@@ -1,56 +1,57 @@
 # WorkMesh
 
-**An internal enterprise search & Q&A engine (like Glean) that guarantees employees only get answers from documents they actually have permission to see.**
+**A permission-aware internal search and Q&A project built with FastAPI, PostgreSQL (`pgvector`), and React—filtering document access inside SQL before ranking or LLM synthesis.**
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-**Demo videos:** [21s vertical launch demo (9:16)](brag-output/brag.mp4) · [Full product walkthrough (3m 28s)](docs/assets/workmesh-demo.mp4)
+**Demo videos:** [21s vertical demo (9:16)](brag-output/brag.mp4) · [Full walkthrough (3m 28s)](docs/assets/workmesh-demo.mp4)
 
 [![WorkMesh ACL Demo](docs/assets/acl.gif)](brag-output/brag.mp4)
 
-### At a Glance
-- **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 158 pages, 1,366 chunks)
-- **0 permission leaks** on real restricted docs and **0 / 512** adversarial scale queries (SQL-level ACL pushdown)
-- **20 / 20 out-of-scope refusals** (`0` hallucinations) via cosine guard (`0.45`) + structured Gemini JSON grounding
-- **~204 ms p95** search latency over 10k chunks and **404 automated tests** passing offline (**396** backend `pytest` + **8** frontend `vitest`)
+### What I Built & Measured
+- **Hybrid retrieval:** **95.2% File Recall@5** on 21 held-out FastAPI doc questions (`87.5%` on 16 dev questions; 158 pages, 1,366 chunks).
+- **SQL-level ACL pushdown:** Permission filtering via PostgreSQL semi-joins before ranking or `LIMIT` (`0` leaks observed on restricted-doc checks and synthetic ACL test queries).
+- **Grounded Q&A & refusal handling:** `0.45` vector cosine threshold + structured JSON output with inline `[n]` citations (`20/20` out-of-scope test queries refused on Gemini).
+- **Local latency & tests:** **~204 ms p95** search latency over 10k synthetic chunks, with **396** backend `pytest` + **8** frontend `vitest` tests passing offline.
 
 ---
 
 ## How It Works (5-Step Flow)
 
 1. **Search:** Hybrid lexical (`tsvector` GIN) + vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).
-2. **Permission filter:** SQL semi-join ACL pushdown inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbors).
+2. **Permission filter:** SQL semi-join ACL filtering inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbors).
 3. **Evidence assembly:** Top chunks + neighbors formatted within configurable snippet and item budgets.
-4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) via native JSON mode (`responseMimeType: "application/json"`, `2048` max output tokens) after a `0.45` cosine guard.
-5. **Citations & safety:** Strict post-LLM citation verification (1x retry on omitted citations or malformed JSON, safe `ERROR` fallback so raw JSON never leaks) and ungrounded code-identifier flagging.
+4. **LLM synthesis:** Gemini (`gemini-3.5-flash-lite`) via JSON mode (`responseMimeType: "application/json"`, `2048` max output tokens) after a `0.45` cosine check.
+5. **Citations & fallback:** Post-LLM citation verification (1x retry on omitted citations or malformed JSON, returning `ERROR` instead of leaking raw JSON) and ungrounded code-identifier checks.
 
 ```mermaid
 flowchart LR
-    U[Employee / Client] -->|Bearer JWT :8000| API["WorkMesh API<br/>(FastAPI · Local MiniLM · RRF)"]
+    U[User / Client] -->|Bearer JWT :8000| API["WorkMesh API<br/>(FastAPI · Local MiniLM · RRF)"]
     C["Connectors<br/>(GitHub, Slack, Email, Docs)"] -->|Ingest & ACLs| API
 
-    API -->|1. SQL Pushdown ACL<br/>+ Hybrid Search| DB[("PostgreSQL 16 + pgvector<br/>GIN · HNSW · ACLs · Audit")]
+    API -->|1. SQL ACL Filter<br/>+ Hybrid Search| DB[("PostgreSQL 16 + pgvector<br/>GIN · HNSW · ACLs · Audit")]
     DB -->|2. Authorized Chunks| API
 
-    API -->|3. Grounded Context| LLM["Grounded LLM<br/>(Gemini / Anthropic / Mock)"]
+    API -->|3. Context Window| LLM["LLM Provider<br/>(Gemini / Anthropic / Mock)"]
     LLM -->|4. Cited Answer / Refusal| API
 ```
 
 ---
 
-## Real Docs Evaluation & ACL Enforcement
+## Real Docs Evaluation & ACL Checks
 
-Evaluated on **158 FastAPI Markdown docs (1,366 chunks)** with live Gemini synthesis and SQL pushdown ACL enforcement:
+Tested on **158 FastAPI Markdown docs (1,366 chunks)** with Gemini synthesis and SQL ACL filtering:
 
 | Split | n | File R@1 | File R@5 | MRR |
 |---|---:|---:|---:|---:|
 | **Dev** | 16 | 68.8% | 87.5% | 0.755 |
 | **Test (held-out)** | 21 | 38.1% | 95.2% | 0.631 |
 
-- **ACL isolation:** `advanced/settings.md` and `tutorial/security/oauth2-jwt.md` restricted to `group_executives` produced **0 leaks** to `employee_42` (`group_engineering`) and **2/2 answered** for `group_executives`.
-- **Out-of-scope protection:** **20/20** out-of-scope queries cleanly refused (`0` hallucinations).
+- **ACL isolation check:** `advanced/settings.md` and `tutorial/security/oauth2-jwt.md` restricted to `group_executives` showed **0 leaks** to `employee_42` (`group_engineering`) and **2/2 answered** for `group_executives`.
+- **Out-of-scope check:** **20/20** out-of-scope test questions were refused on Gemini.
 
 ---
+
 ## Quick Start
 
 ### Option A: Docker (API + PostgreSQL)
@@ -77,9 +78,9 @@ cd frontend
 npm install && npm run dev
 ```
 
-*(To enable live Gemini in `.env`, set `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY=your_api_key`. For production-mode JWT proxying, run `npm run demo:server` in `frontend/`.)*
+*(To use live Gemini in `.env`, set `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY=your_api_key`. For JWT proxying with `AUTH_MODE=prod`, run `npm run demo:server` in `frontend/`.)*
 
-Run the automated test suites (**396 passed, 11 skipped** offline in `rag-python` + **8 passed** in `frontend`):
+Run the test suites (**396 passed, 11 skipped** offline in `rag-python` + **8 passed** in `frontend`):
 
 ```powershell
 # Backend (Windows PowerShell):
@@ -94,22 +95,22 @@ cd frontend && npm test
 
 ---
 
-## Architecture Stack
+## Tech Stack
 
 | Component | Implementation |
 |---|---|
 | **Embeddings & Vector Index** | Local `sentence-transformers/all-MiniLM-L6-v2` (384d) + `pgvector` HNSW (`ef_search=200`). |
 | **Lexical & Hybrid RRF** | PostgreSQL `tsvector` GIN + query-routed RRF ($k=60$) + `chunk_index + 1` neighbor expansion. |
-| **Pushdown Security & RBAC** | SQL semi-join ACL filtering inside PostgreSQL before `LIMIT`; signed HS256 JWTs in `prod` mode. |
-| **LLM Provider Layer** | Pluggable `gemini` (`gemini-3.5-flash-lite`), `anthropic`, and deterministic `mock` default for CI. |
+| **Access Control & Auth** | SQL semi-join ACL filtering inside PostgreSQL before `LIMIT`; HS256 JWT verification when `AUTH_MODE=prod`. |
+| **LLM Providers** | Pluggable `gemini` (`gemini-3.5-flash-lite`), `anthropic`, and deterministic `mock` default for CI. |
 | **Web Frontend** | React + Vite + Tailwind UI (`frontend/`) + Express JWT demo proxy (`server.mjs`). |
 
 ---
 
-## Detailed Documentation
+## Detailed Notes
 
-- [`docs/SECURITY.md`](docs/SECURITY.md): Pushdown SQL ACL design, production JWT auth, and leak test results.
-- [`docs/AGENT.md`](docs/AGENT.md): Multi-step agent architecture, security invariants, and tool catalog.
-- [`docs/EVALUATION.md`](docs/EVALUATION.md): Retrieval ablation, dev/held-out splits, and latency analysis.
-- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md): Concurrency limiter, 503 backpressure, and Locust load test results.
-- [`docs/performance.md`](docs/performance.md): PostgreSQL query execution plans, HNSW index usage, and EXPLAIN ANALYZE.
+- [`docs/SECURITY.md`](docs/SECURITY.md): SQL ACL pushdown design, JWT auth mode, and leak checks.
+- [`docs/AGENT.md`](docs/AGENT.md): Multi-step agent loop, tool list, and invariants.
+- [`docs/EVALUATION.md`](docs/EVALUATION.md): Retrieval ablation, dev/held-out splits, and latency breakdown.
+- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md): Concurrency limiter, 503 backpressure, and Locust load tests.
+- [`docs/performance.md`](docs/performance.md): PostgreSQL query plans, HNSW index usage, and EXPLAIN ANALYZE.
