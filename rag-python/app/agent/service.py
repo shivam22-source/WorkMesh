@@ -18,7 +18,11 @@ from app.indexing.repository import KnowledgeRepository
 from app.rag.citations import CitationExtractor
 from app.rag.evidence import EvidenceBuilder, EvidenceContext
 from app.rag.llm import LlmProvider, MockLlmProvider
-from app.rag.service import GENERIC_INSUFFICIENT_EVIDENCE_ANSWER, SYSTEM_PROMPT
+from app.rag.service import (
+    GENERIC_INSUFFICIENT_EVIDENCE_ANSWER,
+    SYSTEM_PROMPT,
+    parse_structured_llm_output,
+)
 from app.retrieval.hybrid import HybridRetriever
 
 logger = logging.getLogger(__name__)
@@ -312,24 +316,18 @@ class AgentService:
         context: EvidenceContext,
     ) -> Tuple[str, List[CitationItem]]:
         """Parse structured or plain text response and validate citations strictly against context."""
-        trimmed = (raw_content or "").strip()
-        parsed_json = None
+        parsed_json, looks_like_json = parse_structured_llm_output(raw_content)
 
-        if trimmed.startswith("```"):
-            m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", trimmed, re.DOTALL)
-            if m:
-                try:
-                    parsed_json = json.loads(m.group(1))
-                except Exception:
-                    pass
-        elif trimmed.startswith("{") and trimmed.endswith("}"):
-            try:
-                parsed_json = json.loads(trimmed)
-            except Exception:
-                pass
-
-        if isinstance(parsed_json, dict) and "answer" in parsed_json:
+        if parsed_json is not None:
             ans = str(parsed_json["answer"]).strip()
+            sufficient_val = parsed_json.get("sufficient", True)
+            is_sufficient = (
+                bool(sufficient_val)
+                if isinstance(sufficient_val, bool)
+                else str(sufficient_val).lower() != "false"
+            )
+            if not is_sufficient:
+                return ans, []
             cited_ids = parsed_json.get("cited_chunk_ids") or parsed_json.get("cited_chunks") or []
             if isinstance(cited_ids, (list, tuple)) and cited_ids:
                 cits = self.citation_extractor.extract_citations_from_ids(list(cited_ids), context)
@@ -339,6 +337,9 @@ class AgentService:
                 cits = self.citation_extractor.extract_citations(ans, context)
             return ans, cits
 
-        ans = trimmed
+        if looks_like_json:
+            return "", []
+
+        ans = (raw_content or "").strip()
         cits = self.citation_extractor.extract_citations(ans, context)
         return ans, cits

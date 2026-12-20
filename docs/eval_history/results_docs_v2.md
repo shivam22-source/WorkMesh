@@ -68,7 +68,7 @@ Permission test mein `employee_42` par `0` leaks rahe, par `exec_01` (`group_exe
 
 ## 6. Assumptions
 
-- `retrieval_snippet_max_chars` aur `evidence_max_snippet_chars` dono ko [config.py](file:///c:/Users/sk281/OneDrive/Documents/Coding/AI/WorkMesh%20—%20Enterprise%20Knowledge%20&%20Context%20Platform/rag-python/app/common/config.py#L139-L141) mein `1500` default par set kiya gaya aur [repository.py](file:///c:/Users/sk281/OneDrive/Documents/Coding/AI/WorkMesh%20—%20Enterprise%20Knowledge%20&%20Context%20Platform/rag-python/app/indexing/repository.py) ke saare `300`-char trims ko usse replace kiya gaya.
+- `retrieval_snippet_max_chars` aur `evidence_max_snippet_chars` dono ko `config.py` mein `1500` default par set kiya gaya aur `repository.py` ke saare `300`-char trims ko usse replace kiya gaya.
 - Large code blocks (`> 25` lines) ko alag chunk banane ki jagah chunk ke andar pehli 25 lines par clip kiya gaya taaki chunk count aur token size control mein rahe.
 - 397 tests bina skip ke chalane ke liye `ekr-postgres` (port `15432`) mein `test_knowledge` DB initialize kiya gaya (`POSTGRES_PORT=15432`, `AUTH_MODE=dev`), bina kisi existing test file ko badle.
 - `R@1`, `R@5`, `MRR` `employee_42` ke 16 engineering-accessible gold questions par nikala gaya; rows 17–18 (`group_executives`-only) aur rows 19–20 (`NONE`) ko Permission Test aur Out-of-Scope Refusal mein evaluate kiya gaya.

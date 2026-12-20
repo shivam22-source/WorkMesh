@@ -248,3 +248,116 @@ def test_end_to_end_with_mocked_http_gemini_provider(sample_candidates):
     assert len(resp.citations) == 2
     sources = {c.source_type for c in resp.citations}
     assert sources == {"GITHUB", "SLACK"}
+
+
+def test_fenced_json_with_inner_code_fence_parses_cleanly(sample_candidates):
+    """Fenced JSON wrapping an answer containing ```python fences must unwrap cleanly."""
+    mock_retriever = MagicMock()
+    mock_retriever.search.return_value = sample_candidates
+
+    fenced_payload = (
+        "```json\n"
+        + json.dumps({
+            "sufficient": True,
+            "answer": "Use the helper:\n```python\ndef check():\n    return True\n```\nVerified [1].",
+            "cited_chunk_ids": ["chunk_auth_1"],
+        })
+        + "\n```"
+    )
+    service = GroundedRagService(retriever=mock_retriever, llm_provider=FakeLlm(fenced_payload))
+    resp = service.ask(RagAskRequest(question="How to check?", userId="user_1", groupIds=["eng"]))
+
+    assert resp.status == "ANSWERED"
+    assert not resp.answer.lstrip().startswith("```json")
+    assert "```python" in resp.answer
+    assert len(resp.citations) == 1
+
+
+def test_truncated_json_never_leaks_raw_json_and_retries_gemini(sample_candidates):
+    """Truncated ```json output triggers one retry on Gemini and never leaks raw JSON to user."""
+    mock_retriever = MagicMock()
+    mock_retriever.search.return_value = sample_candidates
+
+    gemini_provider = GeminiLlmProvider(
+        model="gemini-3.5-flash-lite",
+        api_key="test-gemini-key",
+        timeout=10,
+        max_retries=1,
+    )
+
+    truncated_resp = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"),
+        json={
+            "candidates": [{
+                "finishReason": "MAX_TOKENS",
+                "content": {
+                    "parts": [{
+                        "text": '```json\n{\n"sufficient": true,\n"answer": "Token checks reject bad tokens [1] (imported from',
+                    }]
+                },
+            }]
+        },
+    )
+    valid_resp = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"),
+        json={
+            "candidates": [{
+                "finishReason": "STOP",
+                "content": {
+                    "parts": [
+                        {"thought": True, "text": "internal thought"},
+                        {"text": json.dumps({
+                            "sufficient": True,
+                            "answer": "Token validation checks reject unauthenticated requests early [1].",
+                            "cited_chunk_ids": ["chunk_auth_1"],
+                        })},
+                    ]
+                },
+            }]
+        },
+    )
+
+    with patch.object(gemini_provider._client, "post", side_effect=[truncated_resp, valid_resp]) as mock_post:
+        service = GroundedRagService(retriever=mock_retriever, llm_provider=gemini_provider)
+        resp = service.ask(RagAskRequest(question="Why were token checks added?", userId="user_1", groupIds=["eng"]))
+
+    assert mock_post.call_count == 2
+    sent_payload = mock_post.call_args_list[0][1]["json"]
+    assert sent_payload["generationConfig"]["responseMimeType"] == "application/json"
+    assert resp.status == "ANSWERED"
+    assert resp.answer == "Token validation checks reject unauthenticated requests early [1]."
+    assert len(resp.citations) == 1
+
+
+def test_persistent_malformed_json_returns_error_without_leaking_json(sample_candidates):
+    """If malformed JSON persists after retry, return status=ERROR instead of raw JSON."""
+    mock_retriever = MagicMock()
+    mock_retriever.search.return_value = sample_candidates
+
+    gemini_provider = GeminiLlmProvider(
+        model="gemini-3.5-flash-lite",
+        api_key="test-gemini-key",
+        timeout=10,
+        max_retries=1,
+    )
+    truncated_resp = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"),
+        json={
+            "candidates": [{
+                "finishReason": "MAX_TOKENS",
+                "content": {"parts": [{"text": '```json\n{\n"sufficient": true,\n"answer": "Cut off [1]'}]},
+            }]
+        },
+    )
+
+    with patch.object(gemini_provider._client, "post", return_value=truncated_resp):
+        service = GroundedRagService(retriever=mock_retriever, llm_provider=gemini_provider)
+        resp = service.ask(RagAskRequest(question="Why were token checks added?", userId="user_1", groupIds=["eng"]))
+
+    assert resp.status == "ERROR"
+    assert "```json" not in resp.answer
+    assert '"sufficient"' not in resp.answer
+    assert resp.citations == []

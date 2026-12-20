@@ -1,70 +1,151 @@
 # WorkMesh
 
+**An internal enterprise search & Q&A engine (like Glean) that guarantees employees only get answers from documents they actually have permission to see.**
+
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-Permission-aware enterprise search and question answering with grounded citations. Built on FastAPI and PostgreSQL 16 with pgvector, WorkMesh combines GIN-indexed lexical full-text search with local CPU embeddings (`all-MiniLM-L6-v2`) via query-routed Reciprocal Rank Fusion ($k=60$). Document security is enforced directly inside database queries via SQL semi-joins before ranking or LIMIT boundaries are evaluated. Unauthorized rows are filtered inside the SQL query before ranking; 0 leaks observed across 512 adversarial and denied-identity queries.
+**Demo video:** [Watch the 21s launch demo](brag-output/brag.mp4)
+
+[![WorkMesh Demo](brag-output/brag.jpg)](brag-output/brag.mp4)
+
+### Architecture (5-Step Flow)
+1. **Search:** Hybrid lexical (`tsvector` GIN) + vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).
+2. **Permission filter:** SQL semi-join ACL pushdown inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbors).
+3. **Evidence assembly:** Top chunks + neighbors formatted within configurable snippet and item budgets.
+4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) via native JSON mode (`responseMimeType: "application/json"`, `2048` max output tokens) after a `0.45` cosine guard.
+5. **Citations & safety:** Strict post-LLM citation verification (1x retry on omitted citations or malformed JSON, safe `ERROR` fallback so raw JSON never leaks) and ungrounded code-identifier flagging.
+
+### At a Glance
+- **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 158 pages, 1,366 chunks)
+- **0 permission leaks** on real restricted docs and **0 / 512** adversarial scale queries (SQL-level ACL pushdown)
+- **20 / 20 out-of-scope refusals** (`0` hallucinated answers) via cosine guard (`0.45`) + structured Gemini grounding
+- **404 automated tests** passing offline (**396** backend `pytest` [`11` live-Postgres tests skipped offline; `407` total] + **8** frontend `vitest`) and **~204 ms p95** retrieval latency over 10k chunks
 
 ---
 
-## Headline Empirical Results
+## Real Docs Results (FastAPI, 158 Pages, 1,366 Chunks)
 
-*All figures are empirically measured against PostgreSQL 16 + pgvector over 10,000 multi-tenant synthetic chunks (2,500 documents across GitHub, Slack, and Email) with 12,500 ACL rules across 50 simulated users and 5 departments:*
+| Split | n | File R@1 | File R@5 | MRR |
+|---|---:|---:|---:|---:|
+| **Dev** | 16 | 68.8% | 87.5% | 0.755 |
+| **Test (held-out)** | 21 | 38.1% | 95.2% | 0.631 |
 
-| Evaluation Dimension | Headline Result | Metric Details & Confidence Intervals | Source File |
-|---|:---:|---|---|
-| **Headline Retrieval (Pooled 90 Queries)** | **76.1% R@5** | **52.5% R@1**, **76.1% R@5 [67.8%, 83.9%]**, **0.7800 MRR**, **0.7515 nDCG@10**, **p50/p95: 174.8 / 203.9 ms** | [`pooled_90_results.json`](data/evaluation/results/pooled_90_results.json) |
-| **Dev vs. Held-Out Generalization** | **Dev 74.2% R@5 [62.5, 84.2] / Held-out 80.0% R@5 [66.7, 91.7]** | Dev (60): **0.7450 MRR**, **0.7306 nDCG@10**; Held-Out (30 unseen): **0.8500 MRR**, **0.7933 nDCG@10** | [`ablation_v2_results.json`](data/evaluation/results/ablation_v2_results.json), [`heldout_v2_results.json`](data/evaluation/results/heldout_v2_results.json) |
-| **Permission Leak Rate** | **0.0%** | **0 leaks / 500 adversarial scale queries**; **0 leaks / 12 denied-identity queries** (512 total) | [`scale_benchmark_results.json`](data/evaluation/results/scale_benchmark_results.json), [`ablation_v2_results.json`](data/evaluation/results/ablation_v2_results.json) |
-| **Multi-Hop Citation Coverage** | **76.7%** (mock LLM provider) | Single-shot `/ask` (**194.2 ms**) vs multi-step `/agent/ask` (**393.7 ms**); both achieve **76.67% gold coverage** | [`agent_eval_results.json`](data/evaluation/results/agent_eval_results.json) |
+Heading-level R@5 on Dev is **50.0%** (stricter section-exact metric). We also evaluated `BAAI/bge-small-en-v1.5` on Dev (**81.2%** File R@5 vs MiniLM **87.5%**), so `all-MiniLM-L6-v2` was kept as the default.
+
+---
+
+## Answer Quality & Grounding
+
+- **Graded Gemini answers** (pre-grounding-v3 single run):
+  - **Dev (`n=16`):** 10 correct, 3 partial, 1 wrong, 2 false-refusal
+  - **Test (`n=21`):** 18 correct, 2 partial, 0 wrong, 1 false-refusal (plus 2/2 `NONE` correctly refused and 2/2 exec-only `ANSWERED`)
+- **Out-of-scope refusal (`n=20`, 2 runs):** **20/20** refused (`0/20 answered-galat`); **10/20** (general knowledge and creative prompts) were blocked by the `0.45` cosine guard before calling Gemini.
+- **Run-to-run stability:** **9/37** questions flipped between `ANSWERED` and `INSUFFICIENT_EVIDENCE` before grounding v3; reduced to **1/9** on re-test after structured `sufficient` JSON + 1x citation retry.
+
+---
+
+## Permission Enforcement
+
+Document security is enforced via SQL semi-join pushdown inside PostgreSQL before ranking or `LIMIT`—unauthorized chunks never reach retrieval results, neighbor expansion, or the LLM prompt.
+
+- **Real docs ACL check:** `advanced/settings.md` and `tutorial/security/oauth2-jwt.md` were restricted to `group_executives`: **0 leaks** to `employee_42` (`group_engineering`), and **2/2 answered** for `group_executives`.
 
 ---
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    U["Employee / Client"] -->|"Bearer JWT :8000"| A["WorkMesh API (FastAPI)"]
-    G["Connectors (GitHub, Slack, Email)"] -->|"Ingest"| A
-    A --> L["Grounded LLM (Mock / Gemini / Anthropic)"]
-    A --> D[("PostgreSQL 16 + pgvector<br/>Lexical GIN + Dense HNSW + Pushdown ACLs + Audit")]
+flowchart LR
+    U[Employee / Client] -->|Bearer JWT :8000| API["WorkMesh API<br/>(FastAPI · Local MiniLM · RRF)"]
+    C["Connectors<br/>(GitHub, Slack, Email, Docs)"] -->|Ingest & ACLs| API
+
+    API -->|1. SQL Pushdown ACL<br/>+ Hybrid Search| DB[("PostgreSQL 16 + pgvector<br/>GIN · HNSW · ACLs · Audit")]
+    DB -->|2. Authorized Chunks| API
+
+    API -->|3. Grounded Context| LLM["Grounded LLM<br/>(Gemini / Anthropic / Mock)"]
+    LLM -->|4. Cited Answer / Refusal| API
 ```
+
+---
+
+## Interactive Demo UI (`frontend/`)
+
+WorkMesh includes a **React + Vite + Tailwind** workspace in [`frontend/`](frontend/) wired directly to `/api/v1/ask` and `/api/v1/search`:
+- **Ask AI & Search views:** Inline clickable `[n]` citation chips, expandable **Sources** drawer with chunk snippets, and measured latency + status badges (`ANSWERED`, `INSUFFICIENT_EVIDENCE`, `ERROR`).
+- **Role-switching & ACL comparison:** Built-in persona switcher (`employee_42`, `exec_01`, `employee_dave`, `employee_carol`), per-user recent history, and *"Ask the same question as"* comparison chips.
+- **Production-mode demo proxy (`frontend/server.mjs`):** Mints short-lived HS256 JWTs for whitelisted demo users when `AUTH_MODE=prod` (with per-IP rate limiting and daily Gemini caps; API keys stay server-side).
 
 ---
 
 ## Quick Start
 
+### Option A: Docker (API + PostgreSQL)
+
 ```bash
-# 1. Start PostgreSQL and WorkMesh API
 docker compose -f docker-compose.demo.yml up --build -d
-
-# 2. Query enterprise knowledge with Bearer token (or dev mode simulation header)
-curl -s -X POST http://localhost:8000/api/v1/search \
-  -H "Content-Type: application/json" -H "X-User-Id: employee_42" -d '{"query": "DC-8692"}'
 ```
 
-```bash
-# 3. Run the pooled 90-query retrieval benchmark
-# Linux / macOS:
-cd rag-python && source .venv/bin/activate && python3 -m app.cli.eval_v2 --queries ../data/evaluation/queries_pooled_90.jsonl
+### Option B: Local Dev (PostgreSQL + Backend + React UI)
 
-# Windows (PowerShell):
-cd rag-python; .\.venv\Scripts\Activate.ps1; python -m app.cli.eval_v2 --queries ..\data\evaluation\queries_pooled_90.jsonl
+```powershell
+# 1. Start PostgreSQL (pgvector + GIN)
+docker compose up -d
+
+# 2. Seed fixtures (+ optional FastAPI docs, excluding release-notes.md)
+python scripts/seed_demo.py --docs-dir /path/to/fastapi/docs/en/docs
+
+# 3. Start FastAPI backend (port 8000)
+cd rag-python
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file ..\.env
+
+# 4. In a second terminal, start React UI (http://localhost:5173)
+cd frontend
+npm install && npm run dev
 ```
 
-For production JWT authentication using `scripts/make_token.py` (Linux/macOS and Windows), see [`docs/SECURITY.md`](docs/SECURITY.md).
+*(To enable live Gemini in `.env`, set `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY=your_api_key`. For production-mode JWT proxying, run `npm run demo:server` in `frontend/`.)*
 
----
+Run the automated test suites (**396 passed, 11 skipped** offline in `rag-python` [`407` total with live `test_knowledge` PostgreSQL] + **8 passed** in `frontend`):
 
-## Tests
+```powershell
+# Backend (Windows PowerShell):
+cd rag-python; .\.venv\Scripts\python.exe -m pytest tests
 
-Run the self-contained offline test suite (397 passed with live `test_knowledge` PostgreSQL and cached weights, or 386 passed and 11 DB tests skipped offline; 4 deselected with `-m "not real_model"`):
-
-```bash
-# Linux / macOS:
+# Backend (Linux / macOS):
 cd rag-python && pytest tests
 
-# Windows (PowerShell):
-cd rag-python; .\.venv\Scripts\pytest.exe tests
+# Frontend (Vitest):
+cd frontend && npm test
+```
+
+### Sample `/ask` Output
+
+**Authorized user (`employee_42`, `group_engineering`):**
+```json
+{
+  "question": "How was NullPointerException fixed in DC-1890?",
+  "answer": "To fix the `NullPointerException` in DC-1890, `PaymentValidationService` was updated to validate card tokens defensively and return an HTTP 400 Bad Request instead [1].",
+  "citations": [
+    {
+      "sourceType": "EMAIL",
+      "title": "Fix null verification in payment card validation (DC-1890)",
+      "url": "https://mail.company.internal/mail/employee_41/inbox/msg-1890"
+    }
+  ],
+  "confidence": "MEDIUM",
+  "status": "ANSWERED"
+}
+```
+
+**Unauthorized user (`employee_42` asking about an executives-only doc):**
+```json
+{
+  "question": "How do I read a database URL from a .env file?",
+  "answer": "I do not have sufficient authorized documentation or evidence to answer this question.",
+  "citations": [],
+  "confidence": "LOW",
+  "status": "INSUFFICIENT_EVIDENCE"
+}
 ```
 
 ---
@@ -73,45 +154,57 @@ cd rag-python; .\.venv\Scripts\pytest.exe tests
 
 | Component | Status | Details |
 |---|---|---|
-| **Embeddings & Vector Index** | **Real** | Local HuggingFace `sentence-transformers` (`all-MiniLM-L6-v2`, 384d) with `pgvector` HNSW index (`ef_search=200`). |
-| **Lexical Search & Hybrid Fusion** | **Real** | PostgreSQL `tsvector` (GIN, AND semantics), fused with dense vectors via query-routed RRF ($k=60$). |
-| **Graph Reranking** | **Experimental (`off` by default)** | Yielded 0.00 pp Recall@5 gain over baseline hybrid (flat at dev 74.2% and held-out 80.0%) while adding latency (+18–30 ms p50); stays off by default. |
-| **Cross-Encoder Reranker** | **Optional (`off` by default)** | `cross-encoder/ms-marco-MiniLM-L-6-v2` over top-50 ACL candidates. Kept off due to 4.3x CPU latency increase (`203 -> 871 ms`). |
-| **Pushdown Security & RBAC** | **Real** | SQL semi-join filtering inside PostgreSQL before LIMIT. Prod mode enforces signed JWTs (`sub`, `role`, `groups`). |
-| **LLM Provider Layer** | **Pluggable (`mock`, `gemini`, `anthropic`)** | Deterministic mock default (`mock-grounded-v1`). `gemini` (`gemini-3.5-flash-lite`) live-tested on FastAPI docs and fixture Q&A; `anthropic` implemented and test-mocked. |
-| **Corpus & Connectors** | **Synthetic + Markdown Docs (`DOCS`)** | 10k synthetic chunks (`GITHUB`, `SLACK`, `EMAIL` fixtures) + live GitHub API (`sync_real_github.py`) + Markdown folder ingestion (`app.cli.ingest_docs`, tested on 159 FastAPI docs / 2,293 chunks). |
+| **Embeddings & Vector Index** | **Real** | Local `sentence-transformers/all-MiniLM-L6-v2` (384d) + `pgvector` HNSW (`ef_search=200`). |
+| **Lexical & Hybrid RRF** | **Real** | PostgreSQL `tsvector` GIN + query-routed RRF ($k=60$) + `chunk_index + 1` neighbor expansion. |
+| **Pushdown Security & RBAC** | **Real** | SQL semi-join ACL filtering inside PostgreSQL before `LIMIT`; signed JWTs in `prod` mode. |
+| **LLM Provider Layer** | **Real (`gemini`) / Mock default** | `mock-grounded-v1` default for CI (`396` offline / `407` total backend tests); live `gemini-3.5-flash-lite` verified on real docs; `anthropic` implemented. |
+| **Web Frontend** | **Real** | React + Vite + Tailwind UI (`frontend/`) + Express JWT demo proxy (`server.mjs`), covered by `8` Vitest tests. |
+| **Reranking** | **Graph boost ON / Cross-Encoder OFF** | `DeterministicReranker` (`EXPERIMENTAL_GRAPH_BOOST = True`) runs by default (+0.00 pp R@5 gain); `CrossEncoderReranker` defaults to `off`. |
+| **Corpus & Connectors** | **Real Docs + Fixtures** | `app.cli.ingest_docs` (158 FastAPI `.md` files / 1,366 chunks), live GitHub API (`sync_real_github.py`), plus JSON fixtures. |
 
 ---
 
-## Limitations
+## Scale and Security Benchmark (Synthetic Data)
 
-1. **Synthetic Corpus**: Evaluated on 10,000 template-generated chunks across 2,500 documents and 12,500 ACL rules; not real company data.
-2. **Gold Chunk Characteristics**: Benchmark gold chunks are primarily single-sentence, handwritten reference passages.
-3. **Dev Split Parameter Tuning**: HNSW parameters (`ef_search=200`) and routing weights were tuned on the 60 dev queries; held-out 30-query split demonstrates no strong evidence of overfitting (held-out CI overlaps dev) (80.0% R@5 [66.7, 91.7], 0.7933 nDCG@10).
-4. **Mock Default LLM**: Rule-grounded deterministic mock provider ensures reproducible, zero-cost tests without external network dependencies (live `gemini` verified separately via `.env`).
-5. **Fixture Connectors**: GitHub, Slack, and Email connectors ingest from local JSON fixtures rather than live SaaS OAuth APIs.
-6. **Token-Claim Staleness**: Group memberships in JWT claims remain stale until token expiration or refresh.
-7. **Single-Node Architecture & CPU Embeddings**: Single-node PostgreSQL deployment; CPU neural embeddings are the primary throughput bottleneck under load.
+*10k template data, for speed and security, not quality:*
+
+| Evaluation Dimension | Headline Result | Metric Details & Confidence Intervals | Source File |
+|---|:---:|---|---|
+| **Headline Retrieval (Pooled 90 Queries)** | **76.1% R@5** | **52.5% R@1**, **76.1% R@5 [67.8%, 83.9%]**, **0.7800 MRR**, **0.7515 nDCG@10**, **p50/p95: 174.8 / 203.9 ms** | [`pooled_90_results.json`](data/evaluation/results/pooled_90_results.json) |
+| **Dev vs. Held-Out Generalization** | **Dev 74.2% R@5 / Held-out 80.0% R@5** | Dev (60): **0.7450 MRR**; Held-Out (30): **0.8500 MRR**, **0.7933 nDCG@10** | [`ablation_v2_results.json`](data/evaluation/results/ablation_v2_results.json), [`heldout_v2_results.json`](data/evaluation/results/heldout_v2_results.json) |
+| **Permission Leak Rate** | **0.0%** | **0 leaks / 500 adversarial scale queries**; **0 leaks / 12 denied-identity queries** (512 total) | [`scale_benchmark_results.json`](data/evaluation/results/scale_benchmark_results.json) |
+| **Multi-Hop Citation Coverage** | **76.7%** *(mock LLM, not a quality measure)* | Single-shot `/ask` (**194.2 ms**) vs `/agent/ask` (**393.7 ms**) on `mock-grounded-v1` | [`agent_eval_results.json`](data/evaluation/results/agent_eval_results.json) |
 
 ---
 
-## Real-Data & Live Gemini Validation
+## Limitations & Known Failures
 
-In addition to the 10k synthetic benchmark above, WorkMesh was validated on **159 real FastAPI Markdown docs (2,293 section-level chunks)** using `app.cli.ingest_docs` with **live Gemini (`gemini-3.5-flash-lite`)**, `retrieval_snippet_max_chars=1500`, `evidence_max_items=8`, and permission-filtered `chunk_index + 1` context expansion (`context_expansion_top_k=3`):
+<details>
+<summary>Click to expand known limitations and failure modes</summary>
 
-| Evaluation Dimension | Result | Details | Source |
-|---|---|---|---|
-| **File-Level Retrieval (`n=16` eng queries)** | **87.5% R@5** | **68.8% R@1 (11/16)**, **87.5% R@5 (14/16)**, **0.7552 MRR** (exact heading-level: 12.5% R@1, 50.0% R@5, 0.2943 MRR) | [`results_docs_v3.md`](results_docs_v3.md) |
-| **Live Gemini `/ask` (`DOCS` filter)** | **14 / 16 Answered** | Grounded answers with inline citations; out-of-scope refusal (`2/2` on `NONE` queries in v2) | [`results_docs_v3.md`](results_docs_v3.md), [`results_docs_v2.md`](results_docs_v2.md) |
-| **Executive ACL Isolation** | **PASS (2/2)** | `advanced/settings.md` & `tutorial/security/oauth2-jwt.md`: **0 leaks** to `employee_42`; both **answered** for `group_executives` | [`results_docs_v3.md`](results_docs_v3.md) |
+- **Small sample size:** Evaluated on `n=16` dev and `n=21` test queries; the test set was easier than dev and has now been seen.
+- **Dev-tuned fixes:** Chunker, snippet limits, and context expansion were tuned on dev, so dev metrics are slightly optimistic.
+- **Rank-1 precision:** Retrieval usually finds the right file (`95.2%` R@5 on test) but often not at rank 1 (`38.1%` R@1).
+- **Vocabulary mismatch:** MiniLM struggles when phrasing differs from doc headings (e.g., *"share logic"* vs *"dependency"* on dev Row 5, *"startup code"* vs *"lifespan"* on dev Row 7).
+- **Chunk truncation & splits:** `714 / 2,293` `DOCS` chunks exceed MiniLM's `256`-token `max_seq_length` (truncated at embedding time), and intro prose vs code examples split across chunks, causing incomplete answers.
+- **Single-LLM, single-run grading:** Answer quality was tested only on `gemini-3.5-flash-lite`, and graded counts reflect a single run.
+- **Cosine threshold scope:** The `0.45` cosine guard was calibrated on 37 questions; near-docs OOS queries (e.g., *"Django ORM with FastAPI"*) still reach the LLM and rely on prompt refusal.
+- **External LLM dependency:** Chunks are sent to the Gemini API; enterprise production deployments require paid/enterprise data terms or a self-hosted model.
+- **Connectors & auth:** Slack/Email connectors use local JSON fixtures, PDF attachments are not ingested, and JWT group claims remain stale until token expiry.
+
+</details>
 
 ---
 
 ## Detailed Documentation
 
-- [`docs/EVALUATION.md`](docs/EVALUATION.md): Full pooled 90-query ablation, dev/held-out splits, latency regression analysis, and OR vs AND EXPLAIN deep-dive.
-- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md): Concurrency limiter, 503 backpressure, Locust load test table, and multi-tenant ACL tier verification (pre-fix config).
-- [`docs/AGENT.md`](docs/AGENT.md): Multi-step agent architecture, security invariants, tool catalog, and multi-hop benchmark.
-- [`docs/SECURITY.md`](docs/SECURITY.md): Pushdown SQL ACL design, production JWT auth, token generator, and leak test results.
-- [`docs/performance.md`](docs/performance.md): PostgreSQL query execution plans, HNSW index usage, and EXPLAIN ANALYZE deep-dive.
-- [`docs/experiments.md`](docs/experiments.md): Parameter sweeps, Cross-Encoder latency/recall trade-offs, and experimental graph boost findings.
+- [`data/evaluation/docs_eval/results/results_final.md`](data/evaluation/docs_eval/results/results_final.md): Dev vs Test retrieval (`MiniLM` vs `bge-small`), Gemini grades, and permission checks.
+- [`data/evaluation/docs_eval/results/results_grounding_v3.md`](data/evaluation/docs_eval/results/results_grounding_v3.md): Structured `sufficient` grounding, cosine guard (`0.45`), and 20-query OOS evaluation.
+- [`data/evaluation/docs_eval/results/results_docs_v3.md`](data/evaluation/docs_eval/results/results_docs_v3.md): Context expansion (`chunk_index + 1`), file-level vs heading-level retrieval, and Part A sanity checks.
+- [`docs/eval_history/README.md`](docs/eval_history/README.md): Intermediate evaluation runs kept for history.
+- [`docs/EVALUATION.md`](docs/EVALUATION.md): Full pooled 90-query synthetic ablation and OR vs AND EXPLAIN deep-dive.
+- [`docs/LOAD_TEST.md`](docs/LOAD_TEST.md): Concurrency limiter, 503 backpressure, and Locust load test results.
+- [`docs/AGENT.md`](docs/AGENT.md): Multi-step agent architecture, security invariants, and tool catalog.
+- [`docs/SECURITY.md`](docs/SECURITY.md): Pushdown SQL ACL design, production JWT auth, and leak test results.
+- [`docs/performance.md`](docs/performance.md): PostgreSQL query execution plans, HNSW index usage, and EXPLAIN ANALYZE.
+- [`docs/experiments.md`](docs/experiments.md): Parameter sweeps, Cross-Encoder latency/recall trade-offs, and graph boost findings.

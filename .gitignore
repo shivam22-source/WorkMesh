@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+results
 
 # ---- Python ----
 __pycache__/
@@ -23,3 +24,7 @@ Thumbs.db
 *.iml
 .vscode/
 !.vscode/extensions.json
+
+# ---- Node / Frontend / Hyperframes ----
+node_modules/
+.hyperframes/

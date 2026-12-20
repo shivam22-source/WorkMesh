@@ -60,7 +60,7 @@ class RagAskResponse(BaseModel):
     answer: str
     citations: List[CitationItem] = Field(default_factory=list)
     confidence: Literal["LOW", "MEDIUM"]
-    status: Literal["ANSWERED", "INSUFFICIENT_EVIDENCE"]
+    status: Literal["ANSWERED", "INSUFFICIENT_EVIDENCE", "ERROR"]
     latency_breakdown_ms: Optional[dict[str, float]] = Field(
         default=None,
         validation_alias=AliasChoices("latencyBreakdownMs", "latency_breakdown_ms"),

@@ -113,6 +113,7 @@ class Settings(BaseSettings):
     embedding_provider: str = "sentence-transformers"  # local sentence-transformers only
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimension: int = 384
+    embedding_query_prefix: str = ""
     openai_api_key: Optional[str] = None
 
     # Source connectors
@@ -131,8 +132,9 @@ class Settings(BaseSettings):
     llm_model: str = ""  # Provider-specific model identifier; never hardcoded
     llm_timeout_seconds: int = 30
     llm_max_retries: int = 3
-    llm_max_output_tokens: int = 1024
+    llm_max_output_tokens: int = 2048
     gemini_api_key: Optional[str] = None
+    gemini_daily_cap: int = 200
     anthropic_api_key: Optional[str] = None
 
     # Evidence builder & retrieval snippet settings
@@ -140,6 +142,8 @@ class Settings(BaseSettings):
     evidence_max_items: int = 8
     evidence_max_snippet_chars: int = 1500
     context_expansion_top_k: int = 3
+    rag_min_retrieval_score: float = 0.015
+    rag_min_vector_cosine: float = 0.45
 
     # Backpressure & concurrency limits
     search_concurrency_limit: int = 15

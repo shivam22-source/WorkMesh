@@ -1,0 +1,458 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: "Inter", sans-serif;
+      display: flex;
+      overflow: hidden;
+    }
+    .s2-sidebar {
+      width: 430px;
+      background: #f8fafc;
+      border-right: 2px solid #e2e8f0;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .s2-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .s2-logo-sq {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      background: #4f46e5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .s2-brand-txt {
+      font-size: 34px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+    .s2-sec-lbl {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: #475569;
+      margin: 14px 0 14px;
+    }
+    .s2-ex-btn {
+      width: 100%;
+      padding: 16px 18px;
+      border-radius: 12px;
+      font-size: 28px;
+      font-weight: 600;
+      color: #1e293b;
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+    .s2-ex-btn.is-target {
+      border-color: #4f46e5;
+      background: #eef2ff;
+      color: #312e81;
+    }
+    .s2-user-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 2px solid #e2e8f0;
+    }
+    .s2-avatar {
+      width: 50px;
+      height: 50px;
+      border-radius: 999px;
+      background: #e0e7ff;
+      color: #3730a3;
+      font-size: 28px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .s2-main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .s2-topbar {
+      height: 88px;
+      border-bottom: 2px solid #e2e8f0;
+      padding: 0 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #ffffff;
+    }
+    .s2-tabs {
+      display: inline-flex;
+      background: #f1f5f9;
+      padding: 6px;
+      border-radius: 12px;
+      border: 2px solid #e2e8f0;
+      gap: 6px;
+    }
+    .s2-tab {
+      padding: 8px 20px;
+      border-radius: 8px;
+      font-size: 28px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .s2-tab.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .s2-right-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .s2-role-pill {
+      padding: 10px 20px;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      font-size: 28px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .s2-src-pill {
+      padding: 10px 20px;
+      border-radius: 12px;
+      border: 2px solid #c7d2fe;
+      background: #eef2ff;
+      font-size: 28px;
+      font-weight: 700;
+      color: #312e81;
+    }
+    .s2-workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .s2-chat-col {
+      flex: 1;
+      min-width: 0;
+      padding: 34px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .s2-q-bubble {
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 18px;
+      padding: 20px 26px;
+    }
+    .s2-q-meta {
+      font-size: 28px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+    .s2-q-txt {
+      font-size: 34px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .s2-ans-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      border: 2px solid #059669;
+      color: #065f46;
+      font-size: 28px;
+      font-weight: 700;
+      align-self: flex-start;
+    }
+    .s2-ans-body {
+      font-size: 32px;
+      line-height: 1.5;
+      color: #1e293b;
+    }
+    .s2-code-inline {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 2px 10px;
+      border-radius: 8px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #0f172a;
+    }
+    .s2-cit-chip {
+      display: inline-block;
+      padding: 2px 12px;
+      margin: 0 4px;
+      border-radius: 8px;
+      background: #eef2ff;
+      border: 2px solid #4f46e5;
+      color: #312e81;
+      font-weight: 700;
+      font-size: 28px;
+    }
+    .s2-pre {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 1.5;
+      padding: 22px 28px;
+      border-radius: 16px;
+      border: 2px solid #334155;
+      white-space: pre-wrap;
+    }
+    .s2-drawer {
+      width: 470px;
+      flex-shrink: 0;
+      background: #f8fafc;
+      border-left: 2px solid #e2e8f0;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .s2-drawer-hd {
+      font-size: 30px;
+      font-weight: 700;
+      color: #0f172a;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #cbd5e1;
+    }
+    .s2-cit-card {
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .s2-cit-title {
+      font-size: 28px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 10px;
+    }
+    .s2-cit-snip {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      line-height: 1.4;
+      color: #334155;
+      background: #f8fafc;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      overflow-wrap: break-word;
+    }
+    .s2-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 54px;
+      height: 54px;
+      z-index: 40;
+      pointer-events: none;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-ask-cite" data-width="1920" data-height="1080">
+    <aside class="s2-sidebar">
+      <div>
+        <div class="s2-brand">
+          <div class="s2-logo-sq">W</div>
+          <span class="s2-brand-txt">WorkMesh</span>
+        </div>
+        <div class="s2-sec-lbl">Try Examples</div>
+        <div id="s2-ex-upload" class="s2-ex-btn is-target">File upload (employee_42)</div>
+        <div class="s2-ex-btn">Project Phoenix (Dave)</div>
+        <div class="s2-ex-btn">JWT expiry (exec_01)</div>
+        <div class="s2-ex-btn">DC-8692 approval</div>
+      </div>
+      <div class="s2-user-card">
+        <div class="s2-avatar">E4</div>
+        <div>
+          <div style="font-size: 28px; font-weight: 700; color: #0f172a;">employee_42</div>
+          <div style="font-size: 28px; color: #475569;">Engineering</div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="s2-main">
+      <header class="s2-topbar">
+        <div class="s2-tabs">
+          <div class="s2-tab">Search</div>
+          <div class="s2-tab active">Ask AI</div>
+        </div>
+        <div class="s2-right-top">
+          <div class="s2-role-pill">Viewing as: employee_42</div>
+          <div id="s2-src-btn" class="s2-src-pill">Sources (2)</div>
+        </div>
+      </header>
+
+      <div class="s2-workspace">
+        <div class="s2-chat-col">
+          <div id="s2-query" class="s2-q-bubble">
+            <div class="s2-q-meta">Asked by employee_42</div>
+            <div class="s2-q-txt">How do I accept an uploaded file in a request?</div>
+          </div>
+
+          <div id="s2-badge" class="s2-ans-badge">Answered · 1.99s · 2 sources</div>
+
+          <div id="s2-ans" class="s2-ans-body">
+            Install <span class="s2-code-inline">python-multipart</span> and use
+            <span class="s2-code-inline">UploadFile</span>
+            <span id="s2-chip-1" class="s2-cit-chip">[1]</span>
+            <span class="s2-cit-chip">[2]</span>
+          </div>
+
+          <pre id="s2-pre" class="s2-pre">@app.post("/uploadfile/")
+async def upload(file: UploadFile):
+    return {"name": file.filename}</pre>
+        </div>
+
+        <aside id="s2-drawer" class="s2-drawer">
+          <div class="s2-drawer-hd">Sources (2)</div>
+          <div id="s2-card-1" class="s2-cit-card">
+            <div class="s2-cit-title">[1] Request Files</div>
+            <div class="s2-cit-snip">Declare form uploads using File and UploadFile.</div>
+          </div>
+          <div id="s2-card-2" class="s2-cit-card">
+            <div class="s2-cit-title">[2] UploadFile class</div>
+            <div class="s2-cit-snip">Import UploadFile directly from fastapi.</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Crisp Vector Cursor -->
+    <div id="s2-cursor" class="s2-cursor" data-layout-ignore>
+      <svg viewBox="0 0 36 36" width="54" height="54" fill="none">
+        <path
+          d="M6 4L28 17L17 20L12 31L6 4Z"
+          fill="#0f172a"
+          stroke="#ffffff"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    const uploadEl = document.getElementById("s2-ex-upload");
+    const chipEl = document.getElementById("s2-chip-1");
+    const rootRect = document.getElementById("root").getBoundingClientRect();
+    const uRect = uploadEl.getBoundingClientRect();
+    const cRect = chipEl.getBoundingClientRect();
+    const uploadX = Math.round(uRect.left - rootRect.left + uRect.width * 0.58);
+    const uploadY = Math.round(uRect.top - rootRect.top + uRect.height * 0.55);
+    const chipX = Math.round(cRect.left - rootRect.left + cRect.width * 0.5);
+    const chipY = Math.round(cRect.top - rootRect.top + cRect.height * 0.55);
+
+    const tl = gsap.timeline({ paused: true });
+    // First-authored cursor tween (no immediateRender: false on earliest one)
+    tl.fromTo(
+      "#s2-cursor",
+      { x: 960, y: 780, opacity: 1, scale: 1 },
+      { x: uploadX, y: uploadY, duration: 0.72, ease: "power2.inOut" },
+      0.1
+    );
+    tl.fromTo(
+      "#s2-cursor",
+      { scale: 1 },
+      { scale: 0.84, duration: 0.08, yoyo: true, repeat: 1, ease: "power2.inOut", immediateRender: false },
+      0.82
+    );
+    tl.fromTo(
+      "#s2-ex-upload",
+      { scale: 1 },
+      { scale: 0.97, duration: 0.09, yoyo: true, repeat: 1, ease: "power2.out" },
+      0.82
+    );
+
+    // beat-locked: 1.00s (4.00s global)
+    tl.fromTo(
+      "#s2-query",
+      { autoAlpha: 0, y: 18 },
+      { autoAlpha: 1, y: 0, duration: 0.3, ease: "power4.out" },
+      0.95
+    );
+    tl.fromTo(
+      "#s2-badge",
+      { autoAlpha: 0, y: 12 },
+      { autoAlpha: 1, y: 0, duration: 0.25, ease: "power3.out" },
+      1.25
+    );
+    tl.fromTo(
+      "#s2-ans",
+      { autoAlpha: 0, y: 14 },
+      { autoAlpha: 1, y: 0, duration: 0.3, ease: "power3.out" },
+      1.45
+    );
+    tl.fromTo(
+      "#s2-pre",
+      { autoAlpha: 0, y: 16 },
+      { autoAlpha: 1, y: 0, duration: 0.32, ease: "power4.out" },
+      1.75
+    );
+
+    // Cursor glides dead-center onto [1] chip & clicks at ~2.75s (5.75s global)
+    tl.fromTo(
+      "#s2-cursor",
+      { x: uploadX, y: uploadY },
+      { x: chipX, y: chipY, duration: 0.65, ease: "power2.inOut", immediateRender: false },
+      2.05
+    );
+    tl.fromTo(
+      "#s2-cursor",
+      { scale: 1 },
+      { scale: 0.82, duration: 0.08, yoyo: true, repeat: 1, ease: "power2.inOut", immediateRender: false },
+      2.72
+    );
+    tl.fromTo(
+      "#s2-cursor",
+      { x: chipX, y: chipY, opacity: 1 },
+      { x: chipX + 120, y: chipY + 180, opacity: 0.9, duration: 0.55, ease: "power2.out", immediateRender: false },
+      3.15
+    );
+
+    // Drawer fades & slides gently within bounds at 2.8s (holds 2.7s until 5.5s!)
+    tl.fromTo(
+      "#s2-drawer",
+      { autoAlpha: 0, x: 24 },
+      { autoAlpha: 1, x: 0, duration: 0.35, ease: "power4.out" },
+      2.8
+    );
+    tl.fromTo(
+      "#s2-card-1",
+      { borderColor: "#cbd5e1", backgroundColor: "#ffffff" },
+      { borderColor: "#4f46e5", backgroundColor: "#eef2ff", duration: 0.25, ease: "power2.out" },
+      3.15
+    );
+
+    tl.seek(0);
+    window.__timelines["scene-ask-cite"] = tl;
+  </script>
+</template>

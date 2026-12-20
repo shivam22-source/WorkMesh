@@ -1,0 +1,128 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: "Inter", sans-serif;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0 120px;
+    }
+    .s1-bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 72px 72px;
+      pointer-events: none;
+    }
+    .s1-radial {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 22% 28%, rgba(79, 70, 229, 0.28), transparent 55%);
+      pointer-events: none;
+    }
+    .s1-content {
+      position: relative;
+      z-index: 2;
+      max-width: 1520px;
+    }
+    .s1-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: #1e293b;
+      border: 2px solid #4338ca;
+      color: #c7d2fe;
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 36px;
+    }
+    .s1-line1 {
+      font-size: 92px;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: #f8fafc;
+      margin-bottom: 18px;
+    }
+    .s1-line2 {
+      font-size: 96px;
+      font-weight: 800;
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      color: #a5b4fc;
+      margin-bottom: 44px;
+    }
+    .s1-sql-box {
+      background: #020617;
+      border: 2px solid #334155;
+      border-left: 8px solid #4f46e5;
+      border-radius: 18px;
+      padding: 28px 36px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 30px;
+      line-height: 1.5;
+      color: #e2e8f0;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .s1-kw {
+      color: #a5b4fc;
+      font-weight: 700;
+    }
+    .s1-ok {
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-hook" data-width="1920" data-height="1080">
+    <div class="s1-bg-grid" data-layout-ignore></div>
+    <div class="s1-radial" data-layout-ignore></div>
+    <div class="s1-content">
+      <div id="s1-eyebrow" class="s1-eyebrow">Permission-Aware Enterprise Search</div>
+      <h1 id="s1-line1" class="s1-line1">Your RAG bot reads what it shouldn&rsquo;t.</h1>
+      <div id="s1-line2" class="s1-line2">Ours stops at SQL.</div>
+      <div id="s1-sql" class="s1-sql-box">
+        <span class="s1-kw">WHERE EXISTS</span> (acl.principal = <span class="s1-ok">ANY(:groups)</span>)
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo(
+      "#s1-eyebrow",
+      { opacity: 0.9, y: 8 },
+      { opacity: 1, y: 0, duration: 0.25, ease: "power3.out" },
+      0
+    );
+    tl.fromTo(
+      "#s1-line1",
+      { opacity: 0.85, filter: "blur(6px)", y: 12 },
+      { opacity: 1, filter: "blur(0px)", y: 0, duration: 0.3, ease: "power4.out" },
+      0
+    );
+    // beat-locked: 1.00s
+    tl.fromTo(
+      "#s1-line2",
+      { opacity: 0, filter: "blur(10px)", x: -24 },
+      { opacity: 1, filter: "blur(0px)", x: 0, duration: 0.28, ease: "power4.out" },
+      0.75
+    );
+    tl.fromTo(
+      "#s1-sql",
+      { opacity: 0, y: 18 },
+      { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" },
+      0.95
+    );
+    tl.seek(0);
+    window.__timelines["scene-hook"] = tl;
+  </script>
+</template>

@@ -11,13 +11,12 @@ import time
 import uuid
 from datetime import datetime, timezone
 from http import HTTPStatus
-from pathlib import Path
 from typing import Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 
 from app.api import health, internal_rag, metrics, public_v1
 from app.api.concurrency import ConcurrencyLimitExceededError
@@ -26,6 +25,7 @@ from app.auth.user_context import AccessDeniedError, AuthenticationRequiredError
 from app.common.config import DEFAULT_DEV_JWT_SECRET, Settings, get_settings
 from app.contracts.errors import ErrorDetail, ErrorResponse
 from app.indexing.repository import DatabaseUnavailableError
+from app.rag.llm import DailyCapExceededError
 
 _request_id_ctx: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
     "workmesh_request_id", default=None
@@ -213,21 +213,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     application.include_router(metrics.router)
 
     # -----------------------------------------------------------------------
-    # Static Demo Console UI Root
-    # -----------------------------------------------------------------------
-    possible_ui_paths = [
-        Path(__file__).resolve().parent.parent.parent / "demo-ui" / "index.html",
-        Path("demo-ui") / "index.html",
-        Path("../demo-ui") / "index.html",
-    ]
-    ui_index_path = next((p for p in possible_ui_paths if p.is_file()), None)
-
-    if ui_index_path:
-        @application.get("/", include_in_schema=False)
-        async def serve_demo_ui() -> FileResponse:
-            return FileResponse(str(ui_index_path), media_type="text/html")
-
-    # -----------------------------------------------------------------------
     # Exception Handlers (Uniform ErrorResponse: {"error": {"code", "message", "request_id"}})
     # -----------------------------------------------------------------------
     @application.exception_handler(AuthenticationRequiredError)
@@ -265,6 +250,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             message=exc.message,
             request_id=request_id,
             headers={"Retry-After": str(exc.retry_after)},
+        )
+
+    @application.exception_handler(DailyCapExceededError)
+    async def daily_cap_handler(
+        request: Request, exc: DailyCapExceededError
+    ) -> JSONResponse:
+        request_id = _get_request_id(request)
+        logging.getLogger(__name__).warning(
+            "gemini_daily_cap_exceeded path=%s request_id=%s",
+            request.url.path,
+            request_id,
+        )
+        return _build_api_error(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            code="TOO_MANY_REQUESTS",
+            message=exc.message,
+            request_id=request_id,
         )
 
     @application.exception_handler(AccessDeniedError)
