@@ -24,3 +24,7 @@ Thumbs.db
 *.iml
 .vscode/
 !.vscode/extensions.json
+
+# ---- Node / Frontend / Hyperframes ----
+node_modules/
+.hyperframes/

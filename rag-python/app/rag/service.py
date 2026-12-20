@@ -4,17 +4,22 @@ import json
 import logging
 import re
 import time
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.common.config import get_settings
 from app.contracts.rag_ask import CitationItem, RagAskRequest, RagAskResponse
 from app.rag.citations import CitationExtractor
 from app.rag.evidence import EvidenceBuilder, EvidenceContext
-from app.rag.llm import LlmProvider, MockLlmProvider
+from app.rag.llm import DailyCapExceededError, LlmProvider, MockLlmProvider
 from app.rag.reranker import DeterministicReranker
 from app.retrieval.hybrid import HybridRetriever
 
 logger = logging.getLogger(__name__)
+
+_GREETING_RE = re.compile(
+    r"^(?:hi|hello|hey|hii+|yo|namaste|good\s+(?:morning|afternoon|evening)|thanks|thank\s+you|ok|okay)[!.\s]*$",
+    re.IGNORECASE,
+)
 
 GENERIC_INSUFFICIENT_EVIDENCE_ANSWER = (
     "I do not have sufficient authorized documentation or evidence to answer this question."
@@ -35,6 +40,56 @@ SYSTEM_PROMPT = (
     "If the evidence is insufficient, irrelevant, or missing to answer the question, set \"sufficient\" to false:\n"
     "{\"sufficient\": false, \"answer\": \"" + GENERIC_INSUFFICIENT_EVIDENCE_ANSWER + "\", \"cited_chunk_ids\": []}"
 )
+
+
+_STRUCTURED_JSON_PREFIX_RE = re.compile(
+    r'^(?:```(?:json)?\s*)?\{\s*"(?:sufficient|answer|cited_chunk_ids)"',
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def parse_structured_llm_output(raw_content: str) -> Tuple[Optional[Dict[str, Any]], bool]:
+    """Extract a structured JSON object from raw LLM text if present.
+
+    Returns ``(parsed_dict, looks_like_structured_json)`` where ``looks_like_structured_json``
+    identifies fenced or bare JSON schema payloads even if truncated or malformed, so raw
+    JSON wrappers are never exposed to callers as plain-text answers.
+    """
+    trimmed = (raw_content or "").strip()
+    if not trimmed:
+        return None, False
+
+    looks_like_json = (
+        trimmed.lower().startswith("```json")
+        or bool(_STRUCTURED_JSON_PREFIX_RE.match(trimmed))
+    )
+
+    candidates: List[str] = [trimmed]
+    if trimmed.startswith("```"):
+        stripped = re.sub(r"^```[a-zA-Z0-9_-]*\s*\n?", "", trimmed, count=1)
+        stripped = re.sub(r"\n?\s*```\s*$", "", stripped).strip()
+        if stripped:
+            candidates.append(stripped)
+
+    decoder = json.JSONDecoder()
+    for candidate in candidates:
+        try:
+            obj = json.loads(candidate)
+            if isinstance(obj, dict) and "answer" in obj:
+                return obj, True
+        except Exception:
+            pass
+
+        brace_idx = candidate.find("{")
+        if brace_idx != -1:
+            try:
+                obj, _ = decoder.raw_decode(candidate, brace_idx)
+                if isinstance(obj, dict) and "answer" in obj:
+                    return obj, True
+            except Exception:
+                pass
+
+    return None, looks_like_json
 
 
 class GroundedRagService:
@@ -105,6 +160,27 @@ class GroundedRagService:
 
         t_start = time.perf_counter()
         cleaned_question = request.question.strip()
+
+        # 0. Conversational greeting/chit-chat intent (no retrieval or LLM call needed)
+        if _GREETING_RE.match(cleaned_question):
+            total_ms = round((time.perf_counter() - t_start) * 1000, 2)
+            return RagAskResponse(
+                question=cleaned_question,
+                answer=(
+                    "I answer questions from your company's documents and cite the sources. "
+                    "Try: 'How do I accept an uploaded file in a request?'"
+                ),
+                citations=[],
+                confidence="MEDIUM",
+                status="ANSWERED",
+                latency_breakdown_ms={
+                    "retrieval_ms": 0.0,
+                    "rerank_ms": 0.0,
+                    "evidence_ms": 0.0,
+                    "llm_ms": 0.0,
+                    "total_ms": total_ms,
+                },
+            )
         logger.info(
             "grounded_rag_ask_initiated user_id=%s group_ids=%s query='%s' source_types=%s",
             request.user_id,
@@ -274,6 +350,8 @@ class GroundedRagService:
         )
         try:
             llm_response = self.llm_provider.generate(SYSTEM_PROMPT, user_prompt)
+        except DailyCapExceededError:
+            raise
         except Exception as exc:
             llm_ms = round((time.perf_counter() - t_llm_start) * 1000, 2)
             total_ms = round((time.perf_counter() - t_start) * 1000, 2)
@@ -295,23 +373,32 @@ class GroundedRagService:
             )
 
         # 6. Parse structured or text output and validate citations strictly against context
-        answer_text, citations, is_sufficient = self._resolve_answer_and_citations(llm_response.content, context)
+        answer_text, citations, is_sufficient, is_malformed_json = self._parse_llm_response(
+            llm_response.content, context
+        )
 
-        # 6b. If a live LLM marked sufficient=True (or plain text) but omitted citations, retry once
-        if (
-            is_sufficient
-            and not citations
-            and type(self.llm_provider).__name__ in ("GeminiLlmProvider", "AnthropicLlmProvider")
-        ):
-            retry_prompt = (
-                user_prompt
-                + "\n\nIMPORTANT: Your previous response omitted citations. "
-                + "Return valid JSON with \"sufficient\": true, \"answer\": \"... [1]\", and \"cited_chunk_ids\": [\"1\"] "
-                + "citing the numbered evidence above."
-            )
+        # 6b. If a live LLM returned truncated/malformed JSON or omitted citations, retry once
+        is_live_provider = type(self.llm_provider).__name__ in ("GeminiLlmProvider", "AnthropicLlmProvider")
+        if is_live_provider and (is_malformed_json or (is_sufficient and not citations)):
+            if is_malformed_json:
+                retry_prompt = (
+                    user_prompt
+                    + "\n\nIMPORTANT: Your previous response was truncated or invalid JSON. "
+                    + "Return ONLY a complete, valid JSON object (no markdown fences) matching: "
+                    + "{\"sufficient\": true, \"answer\": \"... [1]\", \"cited_chunk_ids\": [\"1\"]}."
+                )
+            else:
+                retry_prompt = (
+                    user_prompt
+                    + "\n\nIMPORTANT: Your previous response omitted citations. "
+                    + "Return valid JSON with \"sufficient\": true, \"answer\": \"... [1]\", and \"cited_chunk_ids\": [\"1\"] "
+                    + "citing the numbered evidence above."
+                )
             try:
                 retry_resp = self.llm_provider.generate(SYSTEM_PROMPT, retry_prompt)
-                answer_text, citations, is_sufficient = self._resolve_answer_and_citations(retry_resp.content, context)
+                answer_text, citations, is_sufficient, is_malformed_json = self._parse_llm_response(
+                    retry_resp.content, context
+                )
             except Exception as exc:
                 llm_ms = round((time.perf_counter() - t_llm_start) * 1000, 2)
                 total_ms = round((time.perf_counter() - t_start) * 1000, 2)
@@ -342,6 +429,17 @@ class GroundedRagService:
             "llm_ms": llm_ms,
             "total_ms": total_ms,
         }
+
+        if is_malformed_json:
+            logger.error("grounded_rag_malformed_json user_id=%s total_ms=%.2f", request.user_id, total_ms)
+            return RagAskResponse(
+                question=cleaned_question,
+                answer="LLM returned an incomplete or malformed structured response. Please retry.",
+                citations=[],
+                confidence="LOW",
+                status="ERROR",
+                latency_breakdown_ms=breakdown,
+            )
 
         # 7. Confidence & Status Handling (only explicit sufficient=False or missing citations after retry)
         if not is_sufficient or not citations:
@@ -386,34 +484,24 @@ class GroundedRagService:
             latency_breakdown_ms=breakdown,
         )
 
-    def _resolve_answer_and_citations(
+    def _parse_llm_response(
         self,
         raw_content: str,
         context: EvidenceContext,
-    ) -> Tuple[str, List[CitationItem], bool]:
-        """Parse structured JSON or plain text response and validate all citations strictly against context."""
-        trimmed = (raw_content or "").strip()
-        parsed_json = None
+    ) -> Tuple[str, List[CitationItem], bool, bool]:
+        """Parse structured JSON or plain text response; flag malformed JSON so raw JSON never leaks."""
+        parsed_json, looks_like_json = parse_structured_llm_output(raw_content)
 
-        if trimmed.startswith("```"):
-            m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", trimmed, re.DOTALL)
-            if m:
-                try:
-                    parsed_json = json.loads(m.group(1))
-                except Exception:
-                    pass
-        elif trimmed.startswith("{") and trimmed.endswith("}"):
-            try:
-                parsed_json = json.loads(trimmed)
-            except Exception:
-                pass
-
-        if isinstance(parsed_json, dict) and "answer" in parsed_json:
+        if parsed_json is not None:
             answer = str(parsed_json["answer"]).strip()
             sufficient_val = parsed_json.get("sufficient", True)
-            is_sufficient = bool(sufficient_val) if isinstance(sufficient_val, bool) else str(sufficient_val).lower() != "false"
+            is_sufficient = (
+                bool(sufficient_val)
+                if isinstance(sufficient_val, bool)
+                else str(sufficient_val).lower() != "false"
+            )
             if not is_sufficient:
-                return answer, [], False
+                return answer, [], False, False
             cited_ids = parsed_json.get("cited_chunk_ids") or parsed_json.get("cited_chunks") or []
             if isinstance(cited_ids, (list, tuple)) and cited_ids:
                 citations = self.citation_extractor.extract_citations_from_ids(list(cited_ids), context)
@@ -422,14 +510,26 @@ class GroundedRagService:
             # Fall back to inline [1] markers if structured chunk IDs yielded nothing
             if not citations:
                 citations = self.citation_extractor.extract_citations(answer, context)
-            return answer, citations, True
+            return answer, citations, True, False
+
+        if looks_like_json:
+            return "", [], False, True
 
         # Plain text answer (e.g. MockLlmProvider)
-        answer = trimmed
+        answer = (raw_content or "").strip()
         if answer == GENERIC_INSUFFICIENT_EVIDENCE_ANSWER or not answer:
-            return answer, [], False
+            return answer, [], False, False
         citations = self.citation_extractor.extract_citations(answer, context)
-        return answer, citations, True
+        return answer, citations, True, False
+
+    def _resolve_answer_and_citations(
+        self,
+        raw_content: str,
+        context: EvidenceContext,
+    ) -> Tuple[str, List[CitationItem], bool]:
+        """Parse structured JSON or plain text response and validate all citations strictly against context."""
+        answer, citations, is_sufficient, _ = self._parse_llm_response(raw_content, context)
+        return answer, citations, is_sufficient
 
     def _expand_docs_neighbors(
         self,

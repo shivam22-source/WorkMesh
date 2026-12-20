@@ -1,0 +1,299 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "Inter", sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .s3-topbar {
+      height: 92px;
+      background: #ffffff;
+      border-bottom: 2px solid #cbd5e1;
+      padding: 0 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s3-brand {
+      font-size: 32px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .s3-role-wrap {
+      position: relative;
+      width: 470px;
+      height: 58px;
+    }
+    .s3-role-box {
+      position: absolute;
+      right: 0;
+      top: 0;
+      padding: 12px 26px;
+      border-radius: 12px;
+      border: 2px solid #059669;
+      background: #ecfdf5;
+      color: #065f46;
+      font-size: 28px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .s3-role-box.emp {
+      border-color: #d97706;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .s3-stage {
+      position: relative;
+      flex: 1;
+      padding: 48px 140px;
+    }
+    .s3-pane {
+      position: absolute;
+      left: 140px;
+      right: 140px;
+      top: 48px;
+      background: #ffffff;
+      border: 2px solid #cbd5e1;
+      border-radius: 24px;
+      padding: 44px 52px;
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+    .s3-q {
+      background: #f8fafc;
+      border: 2px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 22px 28px;
+    }
+    .s3-q-meta {
+      font-size: 28px;
+      font-weight: 600;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+    .s3-q-txt {
+      font-size: 38px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .s3-badge-ok {
+      align-self: flex-start;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      border: 2px solid #059669;
+      color: #065f46;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .s3-badge-warn {
+      align-self: flex-start;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: #fef3c7;
+      border: 2px solid #d97706;
+      color: #92400e;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .s3-ans {
+      font-size: 34px;
+      line-height: 1.5;
+      color: #1e293b;
+    }
+    .s3-src-tag {
+      display: inline-block;
+      padding: 2px 14px;
+      border-radius: 8px;
+      background: #eef2ff;
+      border: 2px solid #4f46e5;
+      color: #312e81;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .s3-chips-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding-top: 10px;
+      border-top: 2px solid #f1f5f9;
+      font-size: 28px;
+      color: #334155;
+      font-weight: 600;
+    }
+    .s3-chip {
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      border: 2px solid #94a3b8;
+      color: #0f172a;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .s3-chip.target {
+      background: #eef2ff;
+      border-color: #4f46e5;
+      color: #312e81;
+    }
+    .s3-refusal-box {
+      padding: 36px 40px;
+      border-radius: 18px;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      font-size: 40px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .s3-proof-strip {
+      padding: 20px 28px;
+      border-radius: 16px;
+      background: #0f172a;
+      color: #6ee7b7;
+      font-size: 30px;
+      font-weight: 700;
+      border: 2px solid #059669;
+    }
+    .s3-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 54px;
+      height: 54px;
+      z-index: 40;
+      pointer-events: none;
+    }
+  </style>
+
+  <div id="root" data-composition-id="scene-acl-flip" data-width="1920" data-height="1080">
+    <header class="s3-topbar">
+      <div class="s3-brand">WorkMesh · SQL Pushdown ACL Check</div>
+      <div class="s3-role-wrap">
+        <div id="s3-role-exec" class="s3-role-box">Viewing as: exec_01</div>
+        <div id="s3-role-emp" class="s3-role-box emp">Viewing as: employee_42</div>
+      </div>
+    </header>
+
+    <div class="s3-stage">
+      <!-- State A: exec_01 gets full cited answer -->
+      <div id="s3-pane-exec" class="s3-pane">
+        <div class="s3-q">
+          <div class="s3-q-meta">Asked by exec_01</div>
+          <div class="s3-q-txt">How do I create a JWT access token that expires?</div>
+        </div>
+        <div class="s3-badge-ok">Answered · 1.84s · 2 sources</div>
+        <div class="s3-ans">
+          Use <span class="s3-src-tag">pyjwt</span> with <span class="s3-src-tag">exp</span> claim <span class="s3-src-tag">[1]</span> from <span class="s3-src-tag">oauth2-jwt.md</span>
+        </div>
+        <div class="s3-chips-row">
+          <span>Ask the same question as:</span>
+          <span id="s3-emp-chip" class="s3-chip target">employee_42</span>
+          <span class="s3-chip">employee_dave</span>
+        </div>
+      </div>
+
+      <!-- State B: employee_42 gets zero-leak refusal -->
+      <div id="s3-pane-emp" class="s3-pane">
+        <div class="s3-q">
+          <div class="s3-q-meta">Asked by employee_42 (Engineering)</div>
+          <div class="s3-q-txt">How do I create a JWT access token that expires?</div>
+        </div>
+        <div class="s3-badge-warn">No matching evidence · 390 ms</div>
+        <div class="s3-refusal-box">No matching information was found in your accessible documents.</div>
+        <div id="s3-zero-leak" class="s3-proof-strip">0 permission leaks · Blocked at SQL</div>
+      </div>
+    </div>
+
+    <div id="s3-cursor" class="s3-cursor" data-layout-ignore>
+      <svg viewBox="0 0 36 36" width="54" height="54" fill="none">
+        <path
+          d="M6 4L28 17L17 20L12 31L6 4Z"
+          fill="#0f172a"
+          stroke="#ffffff"
+          stroke-width="2.5"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    const empChip = document.getElementById("s3-emp-chip");
+    const s3RootRect = document.getElementById("root").getBoundingClientRect();
+    const eRect = empChip.getBoundingClientRect();
+    const chipX = Math.round(eRect.left - s3RootRect.left + eRect.width * 0.5);
+    const chipY = Math.round(eRect.top - s3RootRect.top + eRect.height * 0.5);
+
+    const tl = gsap.timeline({ paused: true });
+    // Exec state starts visible and solid
+    tl.fromTo(
+      "#s3-pane-exec",
+      { autoAlpha: 1, y: 12 },
+      { autoAlpha: 1, y: 0, duration: 0.2, ease: "power3.out" },
+      0
+    );
+    // Clean non-overlapping handoff: exec finishes exiting at 2.88s, emp enters at 2.90s
+    tl.fromTo(
+      "#s3-pane-exec",
+      { autoAlpha: 1, x: 0 },
+      { autoAlpha: 0, x: -60, duration: 0.18, ease: "power3.in", immediateRender: false },
+      2.7
+    );
+    tl.fromTo(
+      "#s3-role-exec",
+      { autoAlpha: 1 },
+      { autoAlpha: 0, duration: 0.15, immediateRender: false },
+      2.7
+    );
+    tl.fromTo(
+      "#s3-role-emp",
+      { autoAlpha: 0 },
+      { autoAlpha: 1, duration: 0.18 },
+      2.9
+    );
+    tl.fromTo(
+      "#s3-pane-emp",
+      { autoAlpha: 0, x: 60 },
+      { autoAlpha: 1, x: 0, duration: 0.25, ease: "power4.out" },
+      2.9
+    );
+
+    // Cursor glides dead-center onto employee_42 chip, clicks, and parks cleanly below cards
+    tl.fromTo(
+      "#s3-cursor",
+      { x: 1450, y: 780, opacity: 1, scale: 1 },
+      { x: chipX, y: chipY, duration: 0.75, ease: "power2.inOut" },
+      1.75
+    );
+    tl.fromTo(
+      "#s3-cursor",
+      { scale: 1 },
+      { scale: 0.82, duration: 0.08, yoyo: true, repeat: 1, ease: "power2.inOut", immediateRender: false },
+      2.52
+    );
+    tl.fromTo(
+      "#s3-cursor",
+      { x: chipX, y: chipY, opacity: 1 },
+      { x: 1520, y: 840, opacity: 0.85, duration: 0.45, ease: "power2.out", immediateRender: false },
+      2.9
+    );
+
+    // Zero leak stamp lands cleanly at 3.30s -> holds 2.70s
+    tl.fromTo(
+      "#s3-zero-leak",
+      { autoAlpha: 0, y: 16 },
+      { autoAlpha: 1, y: 0, duration: 0.25, ease: "power4.out" },
+      3.3
+    );
+
+    tl.seek(0);
+    window.__timelines["scene-acl-flip"] = tl;
+  </script>
+</template>

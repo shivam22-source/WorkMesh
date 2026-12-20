@@ -18,15 +18,17 @@ Configuration (all via environment / ``app.common.config.Settings``):
 - ``LLM_MODEL``: Provider-specific model identifier. Never hardcoded.
 - ``LLM_TIMEOUT_SECONDS``: HTTP timeout (default 30).
 - ``LLM_MAX_RETRIES``: Retry count with exponential backoff (default 3).
-- ``LLM_MAX_OUTPUT_TOKENS``: Max tokens in completion (default 1024).
+- ``LLM_MAX_OUTPUT_TOKENS``: Max tokens in completion (default 2048).
 """
 
 import hashlib
 import logging
 import random
 import re
+import threading
 import time
 from abc import ABC, abstractmethod
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
@@ -196,6 +198,14 @@ class MockLlmProvider(LlmProvider):
 # Gemini implementation (REST via httpx)
 # ---------------------------------------------------------------------------
 
+class DailyCapExceededError(Exception):
+    """Raised when the backend daily Gemini call cap is reached."""
+
+    def __init__(self, message: str = "Daily Gemini request cap reached"):
+        super().__init__(message)
+        self.message = message
+
+
 class GeminiLlmProvider(LlmProvider):
     """Google Gemini API provider via REST.
 
@@ -205,6 +215,8 @@ class GeminiLlmProvider(LlmProvider):
     """
 
     API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+    _cap_lock = threading.Lock()
+    _daily_counts: Dict[str, int] = {}
 
     def __init__(
         self,
@@ -213,6 +225,7 @@ class GeminiLlmProvider(LlmProvider):
         timeout: int = 30,
         max_retries: int = 3,
         max_output_tokens: int = 1024,
+        daily_cap: int = 200,
     ):
         import httpx  # lazy — not needed in mock mode
 
@@ -220,9 +233,23 @@ class GeminiLlmProvider(LlmProvider):
         self._api_key = api_key
         self._max_retries = max_retries
         self._max_output_tokens = max_output_tokens
+        self._daily_cap = daily_cap
         self._client = httpx.Client(timeout=timeout)
 
+    def _consume_daily_quota(self) -> None:
+        if self._daily_cap <= 0:
+            return
+        day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        with self._cap_lock:
+            used = self._daily_counts.get(day, 0)
+            if used >= self._daily_cap:
+                raise DailyCapExceededError(
+                    f"Backend daily Gemini cap ({self._daily_cap}) reached for {day}."
+                )
+            self._daily_counts[day] = used + 1
+
     def generate(self, system_prompt: str, user_prompt: str) -> LlmResponse:
+        self._consume_daily_quota()
         logger.info(
             "llm_generate provider=gemini model=%s sys_hash=%s usr_hash=%s",
             self.model,
@@ -231,20 +258,43 @@ class GeminiLlmProvider(LlmProvider):
         )
 
         url = f"{self.API_BASE}/models/{self.model}:generateContent"
+        generation_config: Dict[str, Any] = {
+            "maxOutputTokens": self._max_output_tokens,
+            "temperature": 0.0,
+        }
+        if '"sufficient"' in system_prompt and '"cited_chunk_ids"' in system_prompt:
+            generation_config["responseMimeType"] = "application/json"
+
         payload: Dict[str, Any] = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "maxOutputTokens": self._max_output_tokens,
-                "temperature": 0.0,
-            },
+            "generationConfig": generation_config,
         }
 
         def _call() -> LlmResponse:
             resp = self._client.post(url, json=payload, params={"key": self._api_key})
             resp.raise_for_status()
             data = resp.json()
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
+            candidate = data["candidates"][0]
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                logger.warning(
+                    "llm_output_truncated provider=gemini model=%s max_output_tokens=%d",
+                    self.model,
+                    self._max_output_tokens,
+                )
+            parts = candidate.get("content", {}).get("parts", [])
+            text_parts = [
+                p["text"]
+                for p in parts
+                if isinstance(p, dict) and "text" in p and not p.get("thought")
+            ]
+            if not text_parts:
+                text_parts = [
+                    p["text"]
+                    for p in parts
+                    if isinstance(p, dict) and "text" in p
+                ]
+            text = "".join(text_parts)
             return LlmResponse(content=text, model=self.model)
 
         return _retry_with_backoff(_call, max_retries=self._max_retries)
@@ -351,6 +401,7 @@ def get_llm_provider(settings=None) -> LlmProvider:
             timeout=timeout,
             max_retries=max_retries,
             max_output_tokens=max_output,
+            daily_cap=getattr(settings, "gemini_daily_cap", 200),
         )
 
     if provider_name == "anthropic":

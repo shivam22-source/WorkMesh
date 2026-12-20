@@ -42,6 +42,10 @@ EXEC_ONLY_FILES = {
     "tutorial/security/oauth2-jwt.md",
 }
 
+SKIP_FILES = {
+    "release-notes.md",
+}
+
 
 def _clean_heading_text(raw: str) -> str:
     return ANCHOR_RE.sub("", raw).strip()
@@ -275,6 +279,8 @@ def main() -> None:
 
     for md_path in md_files:
         rel_path = md_path.relative_to(docs_dir).as_posix()
+        if rel_path in SKIP_FILES or md_path.name.lower() in SKIP_FILES:
+            continue
         raw_text = md_path.read_text(encoding="utf-8", errors="replace").strip()
         if not raw_text:
             continue

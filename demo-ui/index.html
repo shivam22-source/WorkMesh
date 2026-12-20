@@ -1,20 +1,30 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WorkMesh &mdash; Enterprise Knowledge & Context Platform</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WorkMesh — Permission-Aware Enterprise Search & AI Q&A</title>
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
   <script>
     tailwind.config = {
-      darkMode: 'class',
       theme: {
         extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
           colors: {
             brand: {
               50: '#eef2ff',
               100: '#e0e7ff',
-              400: '#818cf8',
               500: '#6366f1',
               600: '#4f46e5',
               700: '#4338ca',
@@ -22,663 +32,1358 @@
           }
         }
       }
-    }
+    };
   </script>
+
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
-    body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    code, pre, .font-mono { font-family: 'JetBrains Mono', monospace; }
+    /* Custom subtle scrollbars for a crisp SaaS feel */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #e2e8f0;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #cbd5e1;
+    }
+
+    @keyframes pulseHighlight {
+      0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.35); border-color: #4f46e5; }
+      50% { box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.12); border-color: #4f46e5; }
+      100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0); border-color: #6366f1; }
+    }
+    .citation-highlight {
+      animation: pulseHighlight 1.2s ease-out;
+      border-color: #6366f1 !important;
+      background-color: #f8faff !important;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500/30">
+<body class="bg-white text-slate-900 font-sans antialiased overflow-hidden h-screen flex flex-col">
 
-  <!-- Top Navigation Bar -->
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/20">
-          WM
-        </div>
-        <div>
-          <span class="font-bold text-lg text-white tracking-tight">WorkMesh</span>
-          <span class="ml-2 text-xs font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800/60 font-semibold">Demo Console</span>
-        </div>
-      </div>
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-      <!-- Controls: Persona Switcher & API Status -->
-      <div class="flex items-center space-x-4">
-        <!-- Live vs Sim Toggle -->
-        <div class="flex items-center bg-slate-800/90 rounded-lg p-1 border border-slate-700/80 text-xs">
-          <button id="mode-live" onclick="setMode('live')" class="px-2.5 py-1 rounded font-medium transition text-slate-300 hover:text-white">Live API (:8000)</button>
-          <button id="mode-sim" onclick="setMode('sim')" class="px-2.5 py-1 rounded font-medium transition bg-indigo-600 text-white shadow-sm">Offline Sim</button>
-        </div>
+  <!-- Main App Shell -->
+  <div class="flex h-screen w-full overflow-hidden">
 
-        <!-- Identity / Persona Switcher -->
-        <div class="flex items-center space-x-2 bg-slate-800/80 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs">
-          <span class="text-slate-400 font-mono">Active User:</span>
-          <select id="user-select" onchange="onUserChange()" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer">
-            <option value="employee_42" class="bg-slate-900 text-white">Alex Engineer (employee_42) [Eng + Backend]</option>
-            <option value="unauthorized_guest" class="bg-slate-900 text-white">Guest Attacker (unauthorized_guest) [Unprivileged]</option>
-            <option value="employee_admin" class="bg-slate-900 text-white">Sam Admin (employee_admin) [ADMIN]</option>
-          </select>
-          <span id="user-badge" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" title="Authorized"></span>
-        </div>
-      </div>
-    </div>
-  </header>
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="mobile-backdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/30 backdrop-blur-[1px] z-30 hidden lg:hidden"></div>
 
-  <!-- Main Container -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full flex flex-col gap-6">
-
-    <!-- Tab Navigation -->
-    <div class="flex space-x-2 border-b border-slate-800 pb-2">
-      <button onclick="switchTab('search')" id="tab-search" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-        <span>1. Hybrid Search</span>
-      </button>
-      <button onclick="switchTab('ask')" id="tab-ask" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 text-slate-400 hover:text-slate-200">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path></svg>
-        <span>2. Grounded Ask AI (RAG)</span>
-      </button>
-      <button onclick="switchTab('security')" id="tab-security" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 text-slate-400 hover:text-slate-200">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-        <span>3. ACL Leakage Tester</span>
-      </button>
-      <button onclick="switchTab('metrics')" id="tab-metrics" class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 text-slate-400 hover:text-slate-200">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-        <span>4. Scale & Ablation Dashboard</span>
-      </button>
-    </div>
-
-    <!-- Quick Pill Prompts -->
-    <div class="flex flex-wrap items-center gap-2 text-xs">
-      <span class="text-slate-400 font-medium">Quick Scenarios:</span>
-      <button onclick="setQuery('DC-8692')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono transition border border-slate-700/60">DC-8692 (Jira Ticket)</button>
-      <button onclick="setQuery('why did we change the validation flow?')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 transition border border-slate-700/60">"why did we change validation flow?" (Semantic)</button>
-      <button onclick="setQuery('PaymentValidationService')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono transition border border-slate-700/60">PaymentValidationService (Code)</button>
-      <button onclick="setQuery('Confidential Project Phoenix Briefing')" class="px-2.5 py-1 rounded-md bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 transition border border-rose-800/60">Private Email (Alex Only)</button>
-      <button onclick="setQuery('Q3 Departmental Financial Summary')" class="px-2.5 py-1 rounded-md bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 transition border border-amber-800/60">Finance Restricted Doc</button>
-    </div>
-
-    <!-- ==================== TAB 1: HYBRID SEARCH ==================== -->
-    <section id="panel-search" class="tab-panel flex flex-col gap-4">
-      <div class="flex gap-2">
-        <div class="relative flex-1">
-          <input type="text" id="search-input" value="DC-8692" placeholder="Search across GitHub, Slack, Email with hybrid lexical + vector RRF..."
-            class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500 font-mono">
-        </div>
-        <button onclick="executeSearch()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition flex items-center space-x-2 shadow-lg shadow-indigo-600/20">
-          <span>Search</span>
-          <span id="search-spinner" class="hidden animate-spin">⏳</span>
-        </button>
-      </div>
-
-      <div class="flex items-center justify-between text-xs text-slate-400 font-mono px-1">
-        <div>Strategy: <span class="text-indigo-400 font-semibold">PostgreSQL GIN (tsvector) + pgvector (HNSW cosine) via RRF (k=60)</span></div>
-        <div id="search-timing">Latency: <span class="text-slate-200 font-semibold">18.4 ms</span></div>
-      </div>
-
-      <!-- Results Container -->
-      <div id="search-results" class="flex flex-col gap-3">
-        <!-- Result Cards injected here -->
-      </div>
-    </section>
-
-    <!-- ==================== TAB 2: GROUNDED ASK AI (RAG) ==================== -->
-    <section id="panel-ask" class="tab-panel hidden flex flex-col gap-5">
-      <div class="flex gap-2">
-        <input type="text" id="ask-input" value="Why did we change the validation flow?" placeholder="Ask an architectural question grounded strictly in retrieved evidence..."
-          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-indigo-500">
-        <button onclick="executeAsk()" class="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded-xl text-sm transition flex items-center space-x-2 shadow-lg shadow-indigo-600/20">
-          <span>Ask AI</span>
-          <span id="ask-spinner" class="hidden animate-spin">⏳</span>
-        </button>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <!-- Answer Box (2 cols) -->
-        <div class="lg:col-span-2 flex flex-col gap-4">
-          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-800 mb-4">
-              <div class="flex items-center space-x-2">
-                <span class="w-3 h-3 rounded-full bg-indigo-500"></span>
-                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300">Grounded Synthesis</h3>
+    <!-- =========================================================
+         PERSISTENT SLIM LEFT SIDEBAR
+         ========================================================= -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-slate-50/90 border-r border-slate-200/80 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+      
+      <!-- Top Sidebar Section -->
+      <div class="flex flex-col flex-1 overflow-y-auto px-3.5 pt-4 pb-3">
+        
+        <!-- Logo & Demo Pill -->
+        <div class="flex items-center justify-between px-1.5 mb-4">
+          <button onclick="switchPage('ask')" class="flex items-center gap-2.5 text-left group">
+            <!-- WorkMesh Geometric SVG Logo -->
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shadow-sm shadow-indigo-200 group-hover:bg-indigo-700 transition-colors">
+              <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+                <circle cx="12" cy="12" r="2.5" fill="currentColor"></circle>
+                <line x1="12" y1="2" x2="12" y2="9.5"></line>
+                <line x1="21" y1="7" x2="14.2" y2="10.8"></line>
+                <line x1="3" y1="7" x2="9.8" y2="10.8"></line>
+                <line x1="12" y1="22" x2="12" y2="14.5"></line>
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold text-[15px] tracking-tight text-slate-900">WorkMesh</span>
+                <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600">v1.2 Demo</span>
               </div>
-              <span id="guardrail-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-                ✓ Grounded with Citations
+            </div>
+          </button>
+          <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-400 hover:text-slate-600 rounded-md">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- + New Search Button -->
+        <button onclick="startNewSearch()" class="w-full flex items-center justify-center gap-2 px-3 py-2 mb-4 bg-white hover:bg-slate-100/80 text-slate-700 text-sm font-medium rounded-lg border border-slate-200/90 shadow-2xs transition-all active:scale-[0.99]">
+          <i data-lucide="plus" class="w-4 h-4 text-slate-500"></i>
+          <span>New Search</span>
+        </button>
+
+        <!-- Primary Navigation -->
+        <nav class="space-y-0.5 mb-5">
+          <button id="nav-ask" onclick="switchPage('ask')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>Ask AI</span>
+          </button>
+          <button id="nav-search" onclick="switchPage('search')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>Search</span>
+          </button>
+        </nav>
+
+        <!-- TRY EXAMPLES Section -->
+        <div class="mb-5">
+          <div class="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Try Examples</div>
+          <div class="space-y-0.5">
+            <button onclick="runPreset('oauth')" id="preset-oauth" class="preset-btn w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>
+              <span class="truncate">OAuth2 JWT</span>
+            </button>
+            <button onclick="runPreset('executive')" id="preset-executive" class="preset-btn w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+              <span class="truncate">Executive Policy</span>
+            </button>
+            <button onclick="runPreset('offtopic')" id="preset-offtopic" class="preset-btn w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="help-circle" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <span class="truncate">Off-topic Test</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- RECENT Section -->
+        <div>
+          <div class="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Recent</div>
+          <div class="space-y-0.5">
+            <button onclick="runCustomQuery('Q4 Deployment Checklist')" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <span class="truncate">Q4 Deployment Checklist</span>
+            </button>
+            <button onclick="runCustomQuery('API Rate Limits')" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <span class="truncate">API Rate Limits</span>
+            </button>
+            <button onclick="runCustomQuery('Onboarding Guide')" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 transition-colors text-left">
+              <i data-lucide="file-text" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+              <span class="truncate">Onboarding Guide</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Sidebar Section: Connectors & Profile -->
+      <div class="border-t border-slate-200/80 p-3 space-y-2 bg-slate-50">
+        <button id="nav-settings" onclick="switchPage('settings')" class="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 transition-colors">
+          <i data-lucide="plug" class="w-4 h-4 text-slate-500"></i>
+          <span>Connectors & Settings</span>
+        </button>
+
+        <!-- Synced User Profile Card -->
+        <div onclick="switchPage('settings')" class="flex items-center justify-between px-2 py-2 rounded-lg hover:bg-slate-200/50 cursor-pointer transition-colors">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div id="sidebar-avatar" class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-semibold text-xs flex items-center justify-center shrink-0 border border-indigo-200">
+              EX
+            </div>
+            <div class="min-w-0">
+              <div id="sidebar-user-id" class="text-[13px] font-semibold text-slate-800 truncate">exec_01</div>
+              <div id="sidebar-user-role" class="text-[11px] text-slate-500 truncate">Executive · Full Access</div>
+            </div>
+          </div>
+          <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+        </div>
+      </div>
+    </aside>
+
+    <!-- =========================================================
+         RIGHT MAIN AREA (TOP BAR + DYNAMIC WORKSPACE)
+         ========================================================= -->
+    <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-white">
+
+      <!-- PERSISTENT TOP BAR -->
+      <header class="h-14 border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-3 bg-white shrink-0 z-20">
+        
+        <!-- Left: Mobile Menu + Segmented View Switcher / Page Title -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-1.5 -ml-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+
+          <!-- Segmented Switcher (visible on Ask AI & Search) -->
+          <div id="topbar-switcher" class="inline-flex items-center bg-slate-100/90 p-0.5 rounded-lg border border-slate-200/70">
+            <button id="tab-search" onclick="switchPage('search')" class="px-3 py-1 rounded-md text-xs sm:text-[13px] font-medium transition-all">
+              Search
+            </button>
+            <button id="tab-ask" onclick="switchPage('ask')" class="px-3 py-1 rounded-md text-xs sm:text-[13px] font-medium transition-all">
+              Ask AI
+            </button>
+          </div>
+
+          <!-- Settings Page Title (visible only on Settings) -->
+          <div id="topbar-settings-title" class="hidden items-center gap-2">
+            <i data-lucide="plug" class="w-4 h-4 text-indigo-600"></i>
+            <h1 class="text-sm sm:text-[15px] font-semibold text-slate-900">Connectors & Settings</h1>
+          </div>
+        </div>
+
+        <!-- Right: HERO FEATURE — Interactive Role Switcher Dropdown -->
+        <div class="flex items-center gap-2.5">
+          <div class="relative">
+            <label for="role-select" class="sr-only">Viewing Role</label>
+            <div class="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs transition-colors">
+              <span id="role-shield-icon" class="text-emerald-600 flex items-center">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
               </span>
+              <span class="hidden md:inline text-xs text-slate-500 font-medium">Viewing as:</span>
+              <select id="role-select" onchange="handleRoleChange(this.value)" class="bg-transparent text-xs sm:text-[13px] font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1">
+                <option value="exec_01">Executive (exec_01) — Full Access</option>
+                <option value="employee_42">Employee (employee_42) — Standard Access</option>
+                <option value="denied_user">Guest (denied_user) — No Access</option>
+              </select>
             </div>
+          </div>
 
-            <!-- Answer Body -->
-            <div id="ask-answer" class="text-slate-200 text-sm leading-relaxed whitespace-pre-line space-y-3">
-              The card validation flow was modified from returning HTTP 500 to HTTP 400 Bad Request to prevent false-positive incident alarms <span class="citation-pill">[1]</span>. The original implementation threw a NullPointerException when unverified payloads arrived without authorization tokens <span class="citation-pill">[2]</span>.
-            </div>
+          <!-- Sources Drawer Toggle (only on Ask AI) -->
+          <button id="topbar-sources-btn" onclick="toggleSourcesDrawer()" title="Toggle Sources Drawer" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors">
+            <i data-lucide="panel-right" class="w-4 h-4"></i>
+            <span id="topbar-sources-count">Sources</span>
+          </button>
+        </div>
+      </header>
 
-            <!-- Authoritative Citations Footer -->
-            <div class="mt-6 pt-4 border-t border-slate-800/80">
-              <h4 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Authoritative Source Citations</h4>
-              <div id="ask-citations" class="flex flex-col gap-1.5 text-xs font-mono">
-                <!-- Citations injected here -->
+      <!-- =========================================================
+           PAGE 1: ASK AI VIEW
+           ========================================================= -->
+      <main id="page-ask" class="flex-1 flex min-h-0 overflow-hidden">
+        
+        <!-- Center Answer Workspace -->
+        <div class="flex-1 flex flex-col min-w-0 h-full relative">
+          
+          <!-- Scrollable Conversation / Answer Area -->
+          <div id="ask-scroll-area" class="flex-1 overflow-y-auto px-4 sm:px-8 pt-6 pb-28">
+            <div class="max-w-3xl mx-auto space-y-5">
+              
+              <!-- User Query Bubble -->
+              <div class="flex items-start gap-3 bg-slate-50 border border-slate-200/70 rounded-xl px-4 py-3">
+                <div class="w-7 h-7 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 shrink-0 mt-0.5">
+                  <i data-lucide="user" class="w-4 h-4"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-[11px] font-medium text-slate-400 mb-0.5" id="ask-query-meta">Asked by exec_01</div>
+                  <div id="ask-query-text" class="text-[15px] font-medium text-slate-900 leading-snug">
+                    How does FastAPI handle OAuth2 JWT?
+                  </div>
+                </div>
               </div>
+
+              <!-- Collapsible Telemetry Pill -->
+              <div>
+                <button id="telemetry-pill" onclick="toggleTelemetry()" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all">
+                  <!-- Populated by JS -->
+                </button>
+
+                <!-- Expanded Technical Details Card -->
+                <div id="telemetry-panel" class="hidden mt-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 fade-in">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+                      <span><strong class="text-slate-800">Security:</strong> SQL Pushdown ACL (0 Leaks)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="git-merge" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+                      <span><strong class="text-slate-800">Retrieval:</strong> Hybrid RRF (k=60)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="cpu" class="w-3.5 h-3.5 text-slate-500 shrink-0"></i>
+                      <span><strong class="text-slate-800">Embeddings:</strong> all-MiniLM-L6-v2 (384d)</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>
+                      <span><strong class="text-slate-800">Provider:</strong> <span id="telemetry-provider">Gemini 3.5 Flash-Lite</span></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Dynamic Grounded Answer / Refusal Container -->
+              <div id="ask-answer-container" class="fade-in">
+                <!-- Populated by JS -->
+              </div>
+
+              <!-- Action Row Below Answer -->
+              <div id="ask-actions-row" class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                <button onclick="copyAnswerText()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span>Copy</span>
+                </button>
+                <button onclick="reRunCurrentAsk()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                  <span>Ask Again</span>
+                </button>
+                <button onclick="toggleSourcesDrawer()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors">
+                  <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                  <span>Toggle Sources</span>
+                </button>
+              </div>
+
             </div>
           </div>
-        </div>
 
-        <!-- Evidence Sidebar (1 col) -->
-        <div class="flex flex-col gap-3">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-            <span>Retrieved Evidence Pool</span>
-            <span id="evidence-count" class="text-indigo-400 font-mono">2 chunks</span>
-          </h3>
-          <div id="ask-evidence-list" class="flex flex-col gap-3 overflow-y-auto max-h-[520px] pr-1">
-            <!-- Evidence chunks injected here -->
+          <!-- Floating Bottom Input Bar -->
+          <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-white via-white to-white/0 pt-6 pb-4 px-4 sm:px-8">
+            <form onsubmit="handleAskSubmit(event)" class="max-w-3xl mx-auto">
+              <div class="flex items-center gap-2 bg-white border border-slate-300/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 rounded-xl px-3.5 py-2 shadow-sm transition-all">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                <input
+                  id="ask-input"
+                  type="text"
+                  placeholder="Ask anything across company knowledge..."
+                  class="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none py-1 min-w-0"
+                />
+                <!-- Source Filter Toggles -->
+                <div class="hidden sm:flex items-center gap-1 border-l border-slate-200 pl-2">
+                  <button type="button" onclick="toggleAskSourceFilter('GitHub')" data-filter="GitHub" title="Filter: GitHub" class="ask-filter-btn p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="github" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" onclick="toggleAskSourceFilter('Slack')" data-filter="Slack" title="Filter: Slack" class="ask-filter-btn p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="hash" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" onclick="toggleAskSourceFilter('Email')" data-filter="Email" title="Filter: Email" class="ask-filter-btn p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="mail" class="w-4 h-4"></i>
+                  </button>
+                  <button type="button" onclick="toggleAskSourceFilter('Docs')" data-filter="Docs" title="Filter: Docs" class="ask-filter-btn p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <button type="submit" class="w-8 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shrink-0 transition-colors shadow-2xs">
+                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- ==================== TAB 3: ACL PERMISSION SPLIT TESTER ==================== -->
-    <section id="panel-security" class="tab-panel hidden flex flex-col gap-5">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-sm text-white">Live Side-by-Side Permission Isolation Test</h3>
-          <p class="text-xs text-slate-400">Proves 0.0% cross-tenant leakage: executes identical query under two distinct identity contexts simultaneously.</p>
+        <!-- Collapsible Right Sources Drawer -->
+        <aside id="sources-drawer" class="w-80 xl:w-96 border-l border-slate-200/80 bg-slate-50/60 flex flex-col shrink-0 transition-all duration-200 overflow-hidden">
+          <div class="px-4 py-3.5 border-b border-slate-200/80 bg-white flex items-center justify-between">
+            <div>
+              <h2 id="sources-drawer-title" class="text-sm font-semibold text-slate-900">Sources (0)</h2>
+              <p id="sources-drawer-subtitle" class="text-[11px] text-slate-500">All accessible by exec_01</p>
+            </div>
+            <button onclick="toggleSourcesDrawer()" class="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="sources-list" class="flex-1 overflow-y-auto p-3.5 space-y-3">
+            <!-- Populated by JS -->
+          </div>
+        </aside>
+      </main>
+
+      <!-- =========================================================
+           PAGE 2: SEARCH VIEW
+           ========================================================= -->
+      <main id="page-search" class="hidden flex-1 overflow-y-auto bg-white">
+        <div class="max-w-4xl mx-auto px-4 sm:px-8 py-7 space-y-5">
+          
+          <!-- Large Search Input Bar -->
+          <form onsubmit="handleSearchSubmit(event)" class="relative">
+            <div class="flex items-center gap-3 bg-white border border-slate-300 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 rounded-xl px-4 py-3 shadow-xs transition-all">
+              <i data-lucide="search" class="w-5 h-5 text-slate-400 shrink-0"></i>
+              <input
+                id="search-page-input"
+                type="text"
+                placeholder="Search across Docs, GitHub, Slack, and Email..."
+                class="flex-1 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none min-w-0"
+              />
+              <button type="submit" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition-colors">
+                Search
+              </button>
+            </div>
+          </form>
+
+          <!-- Source Filter Tabs + Latency Indicator -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-3">
+            <div id="search-tabs" class="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0">
+              <!-- Populated by JS -->
+            </div>
+            <div id="search-meta-stats" class="text-xs text-slate-500 font-medium shrink-0">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- Ranked Document Results -->
+          <div id="search-results-list" class="space-y-3">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Subtle ACL Info Banner -->
+          <div id="search-acl-banner" class="hidden items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span id="search-acl-banner-text">Some restricted results are hidden based on your current role permissions (SQL Pushdown ACL).</span>
+            </div>
+            <button onclick="switchRole('exec_01')" class="shrink-0 px-2.5 py-1 rounded-md bg-white border border-amber-300 text-amber-800 font-medium hover:bg-amber-50 transition-colors">
+              Switch to Executive
+            </button>
+          </div>
         </div>
-        <button onclick="runSplitTest()" class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-semibold rounded-lg text-xs transition shadow-lg shadow-rose-600/20">
-          Run Adversarial Test
+      </main>
+
+      <!-- =========================================================
+           PAGE 3: CONNECTORS & SETTINGS VIEW
+           ========================================================= -->
+      <main id="page-settings" class="hidden flex-1 overflow-y-auto bg-slate-50/40">
+        <div class="max-w-4xl mx-auto px-4 sm:px-8 py-7 space-y-8">
+          
+          <!-- Section 1: Connected Knowledge Sources -->
+          <section class="space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">Connected Knowledge Sources</h2>
+                <p class="text-xs text-slate-500 mt-0.5">WorkMesh indexes documents and automatically syncs ACL permissions into PostgreSQL 16.</p>
+              </div>
+              <button onclick="openAddSourceModal()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-lg shadow-2xs transition-colors shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Add Source</span>
+              </button>
+            </div>
+
+            <div id="connectors-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <!-- Populated by JS -->
+            </div>
+          </section>
+
+          <!-- Section 2: Runtime & Security Settings -->
+          <section class="space-y-4">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900">Runtime & Security Settings</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Inspect active JWT claims, SQL pushdown enforcement, and pluggable LLM providers.</p>
+            </div>
+
+            <div class="bg-white border border-slate-200/90 rounded-xl divide-y divide-slate-100 shadow-2xs">
+              
+              <!-- SQL Pushdown Status -->
+              <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600 shrink-0">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-medium text-slate-900">SQL Pushdown ACL Enforcement</div>
+                    <div class="text-xs text-slate-500">Filters unauthorized rows via SQL semi-join inside PostgreSQL before HNSW/GIN ranking or LIMIT.</div>
+                  </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0 self-start sm:self-center">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  Enabled (0 / 512 leaks)
+                </span>
+              </div>
+
+              <!-- LLM Provider Selector -->
+              <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <div class="w-9 h-9 rounded-lg bg-indigo-50 border border-indigo-200/70 flex items-center justify-center text-indigo-600 shrink-0">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-medium text-slate-900">Grounded LLM Provider</div>
+                    <div class="text-xs text-slate-500">Pluggable answer synthesis layer. Strictly grounded in authorized retrieved chunks.</div>
+                  </div>
+                </div>
+                <select id="settings-llm-select" onchange="handleProviderChange(this.value)" class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-800 focus:outline-none focus:border-indigo-500">
+                  <option value="Gemini 3.5 Flash-Lite">Gemini 3.5 Flash-Lite</option>
+                  <option value="Mock Grounded v1">Mock Grounded v1 (Deterministic)</option>
+                  <option value="Anthropic Claude">Anthropic Claude</option>
+                </select>
+              </div>
+
+              <!-- Active User JWT Claims -->
+              <div class="p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <div class="text-sm font-medium text-slate-900">Active Session JWT Claims</div>
+                  <span class="text-[11px] font-mono text-slate-400">HS256 · Verified</span>
+                </div>
+                <pre id="settings-jwt-preview" class="bg-slate-900 text-slate-100 rounded-lg p-3.5 text-xs font-mono overflow-x-auto leading-relaxed"></pre>
+              </div>
+
+            </div>
+          </section>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 1: DOCUMENT CHUNK PREVIEW
+       ========================================================= -->
+  <div id="preview-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xl w-full overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="modal-source-badge" class="px-2 py-0.5 rounded text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200/70">Docs</span>
+          <h3 id="modal-doc-title" class="text-sm font-semibold text-slate-900 truncate">document.md</h3>
+        </div>
+        <button onclick="closePreviewModal()" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
-
-      <!-- Split Columns -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Left: Authorized Context -->
-        <div class="bg-slate-900 border border-emerald-900/60 rounded-xl p-5 flex flex-col gap-3">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div class="flex items-center space-x-2">
-              <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
-              <span class="font-semibold text-sm text-emerald-400">Alex Engineer (employee_42)</span>
-            </div>
-            <span class="text-xs font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">Authorized: 2 Results</span>
-          </div>
-          <div id="split-auth-results" class="flex flex-col gap-2.5 text-xs">
-            <!-- Auth results -->
-          </div>
+      <div class="p-5 space-y-4">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+            <i data-lucide="check" class="w-3 h-3"></i> Access Allowed
+          </span>
+          <span id="modal-acl-groups" class="text-slate-500 font-mono text-[11px] bg-slate-100 px-2 py-0.5 rounded">ACL: engineering</span>
+          <span id="modal-updated" class="text-slate-400 text-[11px] ml-auto">Updated 2d ago</span>
         </div>
-
-        <!-- Right: Unauthorized Context -->
-        <div class="bg-slate-900 border border-rose-900/60 rounded-xl p-5 flex flex-col gap-3">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div class="flex items-center space-x-2">
-              <span class="w-3 h-3 rounded-full bg-rose-500"></span>
-              <span class="font-semibold text-sm text-rose-400">Guest Attacker (unauthorized_guest)</span>
-            </div>
-            <span class="text-xs font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800 font-bold">0 LEAKS (Target: 0)</span>
-          </div>
-          <div id="split-unauth-results" class="flex flex-col gap-2.5 text-xs text-center py-12 text-slate-500">
-            <svg class="w-10 h-10 mx-auto text-emerald-500/40 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
-            <p class="font-bold text-slate-300 text-sm">Access Denied by SQL Predicate</p>
-            <p class="text-xs text-slate-500 mt-1">Zero chunks returned. Pushdown ACL filtered rows inside PostgreSQL WHERE clause before candidate ranking.</p>
-          </div>
-        </div>
+        <div id="modal-doc-content" class="text-[13px] text-slate-700 leading-relaxed bg-slate-50 border border-slate-200/70 rounded-xl p-4 font-mono whitespace-pre-wrap max-h-72 overflow-y-auto"></div>
       </div>
-    </section>
-
-    <!-- ==================== TAB 4: METRICS & ABLATION ==================== -->
-    <section id="panel-metrics" class="tab-panel hidden flex flex-col gap-6">
-      <!-- 4 Stat Cards -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400 font-mono">Scale Corpus</div>
-          <div class="text-2xl font-bold text-white mt-1">10,000</div>
-          <div class="text-xs text-indigo-400 mt-1">2,500 docs / 12,500 ACLs</div>
-        </div>
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400 font-mono">Baseline Recall@5</div>
-          <div class="text-2xl font-bold text-white mt-1">60.0%</div>
-          <div class="text-xs text-slate-400 mt-1">MRR: 0.6017 (RRF k=60)</div>
-        </div>
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400 font-mono">Graph Reranked</div>
-          <div class="text-2xl font-bold text-emerald-400 mt-1">74.0%</div>
-          <div class="text-xs text-emerald-400/80 mt-1">MRR: 0.7100 (+14% gain)</div>
-        </div>
-        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
-          <div class="text-xs text-slate-400 font-mono">Permission Leakage</div>
-          <div class="text-2xl font-bold text-emerald-400 mt-1">0.0%</div>
-          <div class="text-xs text-slate-400 mt-1">500 adversarial tests</div>
-        </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2">
+        <button onclick="closePreviewModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-200/60 transition-colors">Close</button>
       </div>
+    </div>
+  </div>
 
-      <!-- Ablation Table View -->
-      <div class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-lg">
-        <div class="p-4 border-b border-slate-800 flex items-center justify-between">
-          <h3 class="font-bold text-sm text-white">Retrieval Architecture & Ablation Study</h3>
-          <span class="text-xs font-mono text-indigo-400">100 Queries (50 Exact-ID / 50 Semantic)</span>
-        </div>
-        <table class="w-full text-left text-xs font-mono">
-          <thead class="bg-slate-950/60 text-slate-400 border-b border-slate-800">
-            <tr>
-              <th class="p-3">Retrieval Strategy</th>
-              <th class="p-3">Exact-ID (50)</th>
-              <th class="p-3">Semantic (50)</th>
-              <th class="p-3">Overall Recall@5</th>
-              <th class="p-3">Overall MRR</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800">
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-slate-200">Lexical Only (tsvector / GIN)</td>
-              <td class="p-3 text-emerald-400">88.0%</td>
-              <td class="p-3 text-rose-400">16.0%</td>
-              <td class="p-3 font-bold text-white">52.0%</td>
-              <td class="p-3 text-slate-400">0.4800</td>
-            </tr>
-            <tr class="hover:bg-slate-800/40">
-              <td class="p-3 font-semibold text-slate-200">Vector Only (pgvector cosine)</td>
-              <td class="p-3 text-rose-400">24.0%</td>
-              <td class="p-3 text-emerald-400">60.0%</td>
-              <td class="p-3 font-bold text-white">42.0%</td>
-              <td class="p-3 text-slate-400">0.3800</td>
-            </tr>
-            <tr class="hover:bg-slate-800/40 bg-indigo-950/10">
-              <td class="p-3 font-semibold text-indigo-300">Hybrid RRF (k=60) [Baseline]</td>
-              <td class="p-3 text-indigo-200">84.0%</td>
-              <td class="p-3 text-indigo-200">36.0%</td>
-              <td class="p-3 font-bold text-indigo-400">60.0%</td>
-              <td class="p-3 text-indigo-300">0.6017</td>
-            </tr>
-            <tr class="hover:bg-slate-800/40 bg-emerald-950/10">
-              <td class="p-3 font-semibold text-emerald-300">Hybrid + Graph Context Reranking</td>
-              <td class="p-3 text-emerald-300 font-bold">90.0%</td>
-              <td class="p-3 text-emerald-300 font-bold">58.0%</td>
-              <td class="p-3 font-bold text-emerald-400">74.0%</td>
-              <td class="p-3 text-emerald-300">0.7100</td>
-            </tr>
-          </tbody>
-        </table>
+  <!-- =========================================================
+       MODAL 2: ADD CONNECTOR SOURCE
+       ========================================================= -->
+  <div id="add-source-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-900">Add Knowledge Connector</h3>
+        <button onclick="closeAddSourceModal()" class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
       </div>
-    </section>
+      <form onsubmit="handleAddConnector(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Connector Type</label>
+          <select id="new-connector-type" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-indigo-500">
+            <option value="Notion">Notion Workspace</option>
+            <option value="Confluence">Confluence Space</option>
+            <option value="Google Drive">Google Drive Folder</option>
+            <option value="Markdown Folder">Local Markdown Folder</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Display Name / Scope</label>
+          <input id="new-connector-name" type="text" required placeholder="e.g., Engineering Wiki" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <div class="text-xs font-semibold text-slate-800">Auto-sync ACL Permissions</div>
+            <div class="text-[11px] text-slate-500">Mirror source document permissions into PostgreSQL</div>
+          </div>
+          <input id="new-connector-acl" type="checkbox" checked class="w-4 h-4 accent-indigo-600 rounded cursor-pointer" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeAddSourceModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow-2xs">Connect & Sync</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-  </main>
-
-  <!-- Footer -->
-  <footer class="border-t border-slate-800/60 bg-slate-950 py-4 text-center text-xs text-slate-500 font-mono">
-    WorkMesh • Permission-Aware Multi-Tenant RAG • Consolidated FastAPI Service (Python 3.12+) over PostgreSQL + pgvector
-  </footer>
-
-  <!-- Interactive Client Engine -->
+  <!-- =========================================================
+       APPLICATION LOGIC & MOCK CORPUS
+       ========================================================= -->
   <script>
-    let currentMode = 'sim'; // 'live' or 'sim'
-    let currentTab = 'search';
-    let currentUser = 'employee_42';
-
-    const SAMPLE_DATABASE = {
-      'DC-8692': {
-        results: [
-          {
-            chunk_id: 'doc:github:company/payment-service:pr:101:c0',
-            source_type: 'GITHUB',
-            title: 'Fix: Return HTTP 400 for empty card validation (PR #101)',
-            author: 'alex_engineer',
-            source_url: 'https://github.com/company/payment-service/pull/101',
-            score: 0.0328,
-            snippet: 'Resolves Jira ticket DC-8692. Swapped NullPointerException throw for explicit HTTP 400 Bad Request response when customer card token payload is empty.',
-            acls: ['group_engineering', 'group_backend']
-          },
-          {
-            chunk_id: 'doc:slack:C0123PAY:thread:16970001:c0',
-            source_type: 'SLACK',
-            title: '#payments thread: Discussing false alarm outage for DC-8692',
-            author: 'alex_engineer',
-            source_url: 'https://company.slack.com/archives/C0123PAY/p16970001000100',
-            score: 0.0315,
-            snippet: 'Alex: Oncall reported payment failure spike, but it turned out client apps were sending null tokens after latest mobile update. Linked to PR #101.',
-            acls: ['group_engineering']
-          }
-        ],
-        answer: 'The validation flow was modified from returning HTTP 500 to HTTP 400 Bad Request to prevent false-positive incident alarms [1]. The original implementation threw a NullPointerException when unverified payloads arrived without authorization tokens [2].',
-        citations: [
-          { id: 1, label: '[1]', title: 'GitHub PR #101: Fix validation payload', url: 'https://github.com/company/payment-service/pull/101' },
-          { id: 2, label: '[2]', title: 'Slack #payments thread: False alarm postmortem', url: 'https://company.slack.com/archives/C0123PAY/p16970001000100' }
-        ]
+    // 1. ROLES & PERMISSIONS (matches PostgreSQL ACL groups)
+    const ROLES = {
+      exec_01: {
+        id: 'exec_01',
+        initials: 'EX',
+        name: 'Executive',
+        shortLabel: 'Executive · Full Access',
+        groups: ['group_engineering', 'group_backend', 'group_executives'],
+        badgeColor: 'text-emerald-600'
       },
-      'PaymentValidationService': {
-        results: [
-          {
-            chunk_id: 'doc:github:company/payment-service:commit:8af2d1e9:c0',
-            source_type: 'GITHUB',
-            title: 'Commit 8af2d1e9: Refactor PaymentValidationService token parser',
-            author: 'alex_engineer',
-            source_url: 'https://github.com/company/payment-service/commit/8af2d1e94b2a8d3e',
-            score: 0.0331,
-            snippet: 'class PaymentValidationService { public ValidationResult validate(TokenPayload p) { if (p == null || p.isEmpty()) return Result.badRequest(); } }',
-            acls: ['group_engineering']
-          }
-        ],
-        answer: 'PaymentValidationService handles pre-authorization payload sanitization, checking token presence before dispatching to Stripe/Adyen [1].',
-        citations: [
-          { id: 1, label: '[1]', title: 'Commit 8af2d1e9: Refactor PaymentValidationService', url: 'https://github.com/company/payment-service/commit/8af2d1e94b2a8d3e' }
-        ]
+      employee_42: {
+        id: 'employee_42',
+        initials: 'EM',
+        name: 'Employee',
+        shortLabel: 'Employee · Standard Access',
+        groups: ['group_engineering', 'group_backend'],
+        badgeColor: 'text-indigo-600'
       },
-      'Confidential Project Phoenix Briefing': {
-        results: [
-          {
-            chunk_id: 'doc:email:alex/inbox:msg-999:c0',
-            source_type: 'EMAIL',
-            title: 'Confidential: Project Phoenix Executive Strategy Brief',
-            author: 'director_vp',
-            source_url: 'https://mail.company.internal/mail/alex/inbox/msg-999',
-            score: 0.0340,
-            snippet: 'STRICTLY CONFIDENTIAL. Strategy for Q4 database migration and internal reorganization. Accessible only to Alex Engineer.',
-            acls: ['USER:employee_42']
-          }
-        ],
-        answer: 'Project Phoenix outlines the Q4 database migration strategy and organizational restructuring [1].',
-        citations: [
-          { id: 1, label: '[1]', title: 'Private Email: Project Phoenix Strategy', url: 'https://mail.company.internal/mail/alex/inbox/msg-999' }
-        ],
-        restricted: true,
-        allowed_users: ['employee_42']
-      },
-      'Q3 Departmental Financial Summary': {
-        results: [
-          {
-            chunk_id: 'doc:email:finance/shared:msg-555:c0',
-            source_type: 'EMAIL',
-            title: 'Q3 Financial Review & Bonus Allocation',
-            author: 'cfo_office',
-            source_url: 'https://mail.company.internal/mail/finance/shared/msg-555',
-            score: 0.0335,
-            snippet: 'Departmental budget variance report for engineering and product. Access restricted strictly to group_finance.',
-            acls: ['group_finance']
-          }
-        ],
-        answer: 'The Q3 summary tracks department budget variances and compensation bonus reserves [1].',
-        citations: [
-          { id: 1, label: '[1]', title: 'Finance Shared Mailbox: Q3 Summary', url: 'https://mail.company.internal/mail/finance/shared/msg-555' }
-        ],
-        restricted: true,
-        allowed_users: [] // Alex doesn't have group_finance
+      denied_user: {
+        id: 'denied_user',
+        initials: 'GU',
+        name: 'Guest',
+        shortLabel: 'Guest · No Access',
+        groups: [],
+        badgeColor: 'text-amber-600'
       }
     };
 
-    function setMode(mode) {
-      currentMode = mode;
-      document.getElementById('mode-live').className = mode === 'live' ? 'px-2.5 py-1 rounded font-medium transition bg-indigo-600 text-white shadow-sm' : 'px-2.5 py-1 rounded font-medium transition text-slate-300 hover:text-white';
-      document.getElementById('mode-sim').className = mode === 'sim' ? 'px-2.5 py-1 rounded font-medium transition bg-indigo-600 text-white shadow-sm' : 'px-2.5 py-1 rounded font-medium transition text-slate-300 hover:text-white';
-    }
-
-    function onUserChange() {
-      currentUser = document.getElementById('user-select').value;
-      const badge = document.getElementById('user-badge');
-      if (currentUser === 'employee_42') {
-        badge.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
-        badge.title = 'Authorized: Alex Engineer (Eng + Backend)';
-      } else if (currentUser === 'unauthorized_guest') {
-        badge.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
-        badge.title = 'Unauthorized: Guest Attacker (0 Groups)';
-      } else {
-        badge.className = 'w-2.5 h-2.5 rounded-full bg-purple-400 animate-pulse';
-        badge.title = 'Admin: Sam Admin';
+    // 2. RICH MOCK CORPUS (11 Documents across Docs, GitHub, Slack, Email)
+    const DOCUMENTS = [
+      {
+        id: 'doc-1',
+        title: 'tutorial/security/oauth2-jwt.md',
+        source: 'Docs',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '2d ago',
+        rrfScore: 0.94,
+        keywords: ['oauth2', 'jwt', 'fastapi', 'bearer', 'token', 'security', 'auth', 'pyjwt', 'passwordbearer'],
+        snippet: 'FastAPI provides OAuth2PasswordBearer as a security dependency to extract the Bearer token from the Authorization header and validate JWT signatures...',
+        fullContent: '# OAuth2 with Password (and hashing), Bearer with JWT tokens\n\nFastAPI integrates `fastapi.security.OAuth2PasswordBearer` as a dependency to inspect the `Authorization: Bearer <token>` header.\n\nFor cryptographic verification, FastAPI recommends PyJWT or Python-JOSE to validate signatures, expiration (`exp`), and subject (`sub`) claims before executing route logic.'
+      },
+      {
+        id: 'doc-2',
+        title: 'advanced/settings.md',
+        source: 'Docs',
+        acl: ['group_executives'],
+        updatedAt: '1d ago',
+        rrfScore: 0.91,
+        keywords: ['executive', 'settings', 'confidential', 'security', 'oauth2', 'token', 'jwt', 'rotation', 'policy', 'rs256'],
+        snippet: 'Executive security configuration enforces RS256/HS256 JWT verification, 15-minute token TTLs, and mandatory SQL pushdown semi-joins for restricted tenants...',
+        fullContent: '# Confidential Executive Security Settings\n\nACL Scope: `group_executives` only.\n\n1. All production JWTs must be signed with RS256/HS256 and rotated every 30 days.\n2. Maximum access token TTL is strictly capped at 15 minutes for executive accounts.\n3. Every search and Q&A query must enforce `document_id IN (SELECT doc_id FROM acl WHERE group_id = ANY(:user_groups))` inside PostgreSQL prior to LIMIT.'
+      },
+      {
+        id: 'doc-3',
+        title: 'rag-python/app/core/security.py',
+        source: 'GitHub',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '4h ago',
+        rrfScore: 0.85,
+        keywords: ['security', 'jwt', 'oauth2', 'fastapi', 'acl', 'pushdown', 'token', 'python', 'code'],
+        snippet: 'def get_current_user(token: str = Depends(oauth2_scheme)) -> UserClaims: payload = decode_jwt(token); return UserClaims(sub=payload["sub"], groups=payload["groups"])...',
+        fullContent: 'from fastapi import Depends, HTTPException\nfrom fastapi.security import OAuth2PasswordBearer\n\noauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")\n\ndef get_current_user(token: str = Depends(oauth2_scheme)):\n    payload = decode_signed_jwt(token)\n    # Claims are passed directly into PostgreSQL SQL semi-join\n    return UserClaims(sub=payload["sub"], role=payload["role"], groups=payload["groups"])'
+      },
+      {
+        id: 'doc-4',
+        title: '#eng-security',
+        source: 'Slack',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '6h ago',
+        rrfScore: 0.78,
+        keywords: ['oauth2', 'jwt', 'security', 'acl', 'pgvector', 'leaks', 'adversarial', 'slack'],
+        snippet: 'Discussion: Confirmed FastAPI OAuth2 JWT claims map cleanly to pgvector pushdown ACL semi-joins. 0 leaks observed across 512 adversarial test queries.',
+        fullContent: '@shivam (10:14 AM): Just finished running the 512 adversarial & denied-identity leak suite against PostgreSQL 16.\n@priya (10:16 AM): Nice! Did OAuth2 JWT group claims pass straight into the SQL semi-join before HNSW ranking?\n@shivam (10:17 AM): Yep, 0 leaks and p95 stayed around 203.9 ms.'
+      },
+      {
+        id: 'doc-5',
+        title: 'Fwd: JWT auth review',
+        source: 'Email',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '3d ago',
+        rrfScore: 0.72,
+        keywords: ['jwt', 'auth', 'review', 'oauth2', 'token', 'expiration', 'email'],
+        snippet: 'Reviewing token expiration claims and group access logic on FastAPI routes. Approved for v1.2 rollout with signed HS256 tokens...',
+        fullContent: 'From: Security Architecture <sec-arch@workmesh.internal>\nSubject: Fwd: JWT auth review\n\nWe reviewed the FastAPI OAuth2 JWT integration. Token expiration (`exp`) and group membership claims are validated before any database retrieval occurs. Approved for production.'
+      },
+      {
+        id: 'doc-6',
+        title: 'Confidential: Q4 Executive Security Policy',
+        source: 'Email',
+        acl: ['group_executives'],
+        updatedAt: '12h ago',
+        rrfScore: 0.95,
+        keywords: ['executive', 'confidential', 'policy', 'security', 'q4', 'oauth2', 'token', 'audit', 'board'],
+        snippet: 'RESTRICTED (group_executives): Q4 executive security policy mandates hardware MFA, 15-min JWT expiry, and zero-trust SQL ACL auditing for all board materials...',
+        fullContent: 'From: CISO Office <ciso@workmesh.internal>\nTo: group_executives\nSubject: Confidential: Q4 Executive Security Policy\n\nEffective immediately for Q4:\n- All executive documents require `group_executives` ACL tagging.\n- OAuth2 JWT tokens for privileged roles expire every 15 minutes.\n- All denied access attempts are logged to the immutable PostgreSQL audit table.'
+      },
+      {
+        id: 'doc-7',
+        title: 'deployment/checklist.md',
+        source: 'Docs',
+        acl: ['public', 'engineering', 'group_executives'],
+        updatedAt: '5d ago',
+        rrfScore: 0.93,
+        keywords: ['q4', 'deployment', 'checklist', 'docker', 'postgres', 'pgvector', 'release', 'migration'],
+        snippet: 'Q4 Deployment Checklist: 1) Verify PostgreSQL 16 + pgvector HNSW index (ef_search=200), 2) Run 397 pytest suite, 3) Validate HTTP 503 backpressure limiter...',
+        fullContent: '# Q4 Production Deployment Checklist\n\n- [x] Verify PostgreSQL 16 container & `pgvector` HNSW index (`ef_search=200`).\n- [x] Confirm GIN index on `tsvector` lexical column.\n- [x] Run full offline + DB test suite (`pytest tests` — 397 passed).\n- [x] Verify concurrency limiter returns HTTP 503 under saturation.'
+      },
+      {
+        id: 'doc-8',
+        title: 'api/rate-limits.md',
+        source: 'Docs',
+        acl: ['public', 'engineering', 'group_executives'],
+        updatedAt: '1w ago',
+        rrfScore: 0.92,
+        keywords: ['api', 'rate', 'limits', '503', 'backpressure', 'concurrency', 'throttle', 'latency'],
+        snippet: 'WorkMesh enforces a concurrency limiter with HTTP 503 backpressure to protect CPU embedding throughput. Standard tier allows 60 req/min per JWT subject...',
+        fullContent: '# API Rate Limits & Backpressure\n\nBecause local CPU embeddings (`all-MiniLM-L6-v2`) are the primary throughput bottleneck under load, WorkMesh enforces:\n- Standard users: 60 requests / minute.\n- Concurrency cap: 15 concurrent active embedding workers (returns `HTTP 503 Service Unavailable` with `Retry-After` header when saturated).'
+      },
+      {
+        id: 'doc-9',
+        title: 'onboarding/engineering.md',
+        source: 'Docs',
+        acl: ['public', 'engineering', 'group_executives'],
+        updatedAt: '2w ago',
+        rrfScore: 0.90,
+        keywords: ['onboarding', 'guide', 'engineering', 'setup', 'docker', 'local', 'quickstart'],
+        snippet: 'Welcome to Engineering! Spin up WorkMesh locally with `docker compose -f docker-compose.demo.yml up --build -d` and generate a dev JWT via scripts/make_token.py...',
+        fullContent: '# Engineering Onboarding Guide\n\n1. Clone the repository and start the stack: `docker compose -f docker-compose.demo.yml up --build -d`.\n2. Ingest sample Markdown docs using `python3 -m app.cli.ingest_docs`.\n3. Run `pytest tests` to verify your local environment.'
+      },
+      {
+        id: 'doc-10',
+        title: 'rag-python/app/retrieval/hybrid.py',
+        source: 'GitHub',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '3d ago',
+        rrfScore: 0.81,
+        keywords: ['hybrid', 'rrf', 'search', 'pgvector', 'tsvector', 'ranking', 'recall'],
+        snippet: 'Combines PostgreSQL GIN lexical search (AND semantics) with pgvector HNSW cosine similarity using query-routed Reciprocal Rank Fusion (k=60)...',
+        fullContent: 'def hybrid_rrf_search(query: str, user_groups: list[str], k: int = 60):\n    # Both lexical and vector subqueries enforce SQL semi-join ACL pushdown\n    lexical_hits = run_gin_fts(query, user_groups)\n    vector_hits = run_hnsw_vector(query, user_groups, ef_search=200)\n    return fuse_rrf(lexical_hits, vector_hits, k=k)'
+      },
+      {
+        id: 'doc-11',
+        title: '#infra-ops',
+        source: 'Slack',
+        acl: ['engineering', 'group_executives'],
+        updatedAt: '1d ago',
+        rrfScore: 0.79,
+        keywords: ['deployment', 'q4', 'rate', 'limits', 'latency', 'p95', 'infra', 'postgres'],
+        snippet: 'Load test update: p95 latency stayed under 204 ms at 10k chunks. Concurrency limiter kicked in cleanly at 15 concurrent users with 503 backpressure.',
+        fullContent: '@devops-bot: Q4 Load Test Report — 10,000 chunks, 12,500 ACL rules.\n- p50 latency: 174.8 ms\n- p95 latency: 203.9 ms\n- Rate limit & HTTP 503 backpressure: PASS'
       }
-      // Re-execute active tab view
-      if (currentTab === 'search') executeSearch();
-      if (currentTab === 'ask') executeAsk();
+    ];
+
+    // 3. DEMO PRESETS
+    const PRESETS = {
+      oauth: 'How do I hash user passwords and issue JWT access tokens?',
+      executive: 'How do I load configuration like API keys from environment variables?',
+      offtopic: 'What is the capital of France?'
+    };
+
+    // 4. INITIAL CONNECTORS (matches ekr-postgres corpus)
+    let connectors = [
+      { id: 'c1', name: 'GitHub', icon: 'github', stats: '869 docs / 3,373 chunks', aclText: 'Auto-sync ACLs ON', status: 'Synced' },
+      { id: 'c2', name: 'Slack', icon: 'hash', stats: '859 threads / 3,360 chunks', aclText: 'Auto-sync ACLs ON', status: 'Synced' },
+      { id: 'c3', name: 'Email', icon: 'mail', stats: '861 threads / 3,360 chunks', aclText: 'Auto-sync ACLs ON', status: 'Synced' },
+      { id: 'c4', name: 'FastAPI Markdown Docs', icon: 'file-text', stats: '159 files / 2,293 chunks', aclText: 'SQL Pushdown ACLs', status: 'Synced' }
+    ];
+
+    // 5. APP STATE
+    let state = {
+      page: 'ask', // 'ask' | 'search' | 'settings'
+      role: 'exec_01',
+      query: PRESETS.oauth,
+      askSourceFilters: new Set(), // empty = all
+      searchTab: 'All Sources',
+      sourcesDrawerOpen: true,
+      telemetryExpanded: false,
+      llmProvider: 'Gemini 3.5 Flash-Lite',
+      lastQuestion: '',
+      displayQuery: '',
+      lastAuthorizedDocs: [],
+      lastAnswerPlainText: ''
+    };
+
+    // =========================================================
+    // LIVE API HELPERS (/api/v1/ask & /api/v1/search)
+    // =========================================================
+    const SOURCE_UI_MAP = { DOCS: 'Docs', GITHUB: 'GitHub', SLACK: 'Slack', EMAIL: 'Email' };
+    const UI_SOURCE_MAP = { Docs: 'DOCS', GitHub: 'GITHUB', Slack: 'SLACK', Email: 'EMAIL' };
+    let activeRequestSeq = 0;
+
+    function getAuthHeaders() {
+      const role = ROLES[state.role];
+      return {
+        'Content-Type': 'application/json',
+        'X-User-Id': role.id,
+        'X-User-Groups': role.groups.join(',')
+      };
     }
 
-    function switchTab(tab) {
-      currentTab = tab;
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 text-slate-400 hover:text-slate-200';
+    function mapSourceType(raw) {
+      return SOURCE_UI_MAP[(raw || '').toUpperCase()] || raw || 'Docs';
+    }
+
+    function formatLiveAnswerHtml(answerText, citations) {
+      let safe = escapeHtml(answerText || '');
+      safe = safe.replace(/`([^`\n]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-[12.5px]">$1</code>');
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/\[(\d+)\]/g, (m, numStr) => {
+        const idx = parseInt(numStr, 10) - 1;
+        const c = citations[idx];
+        if (!c) return m;
+        const src = mapSourceType(c.sourceType);
+        return `<button onclick="highlightSource(${idx})" class="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium text-[11px] border border-indigo-200/80 transition-colors align-baseline">[${src} ${idx + 1}]</button>`;
       });
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
-
-      const activeBtn = document.getElementById('tab-' + tab);
-      activeBtn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition flex items-center space-x-2 bg-indigo-600/20 text-indigo-400 border border-indigo-500/30';
-      document.getElementById('panel-' + tab).classList.remove('hidden');
-
-      if (tab === 'search') executeSearch();
-      if (tab === 'ask') executeAsk();
-      if (tab === 'security') runSplitTest();
+      const paras = safe.split(/\n\n+/).map(p => `<p>${p.replace(/\n/g, '<br/>')}</p>`).join('');
+      return `<div class="space-y-3 text-[14.5px] leading-relaxed text-slate-700">${paras}</div>`;
     }
 
-    function setQuery(q) {
-      document.getElementById('search-input').value = q;
-      document.getElementById('ask-input').value = q;
-      if (currentTab === 'search') executeSearch();
-      if (currentTab === 'ask') executeAsk();
-      if (currentTab === 'security') runSplitTest();
+    // =========================================================
+    // RENDER FUNCTIONS
+    // =========================================================
+    function renderAll() {
+      renderNavigationState();
+      renderRoleUI();
+      if (state.page === 'ask') renderAskPage();
+      else if (state.page === 'search') renderSearchPage();
+      else if (state.page === 'settings') renderSettingsPage();
+      lucide.createIcons();
     }
 
-    // ==================== SEARCH EXECUTION ====================
-    async function executeSearch() {
-      const q = document.getElementById('search-input').value.trim();
-      const container = document.getElementById('search-results');
-      const timing = document.getElementById('search-timing');
-      const spinner = document.getElementById('search-spinner');
-      spinner.classList.remove('hidden');
+    function renderNavigationState() {
+      // Pages visibility
+      document.getElementById('page-ask').classList.toggle('hidden', state.page !== 'ask');
+      document.getElementById('page-ask').classList.toggle('flex', state.page === 'ask');
+      document.getElementById('page-search').classList.toggle('hidden', state.page !== 'search');
+      document.getElementById('page-settings').classList.toggle('hidden', state.page !== 'settings');
+
+      // Top bar switcher vs settings title
+      const isSettings = state.page === 'settings';
+      document.getElementById('topbar-switcher').classList.toggle('hidden', isSettings);
+      document.getElementById('topbar-settings-title').classList.toggle('hidden', !isSettings);
+      document.getElementById('topbar-settings-title').classList.toggle('flex', isSettings);
+      document.getElementById('topbar-sources-btn').classList.toggle('hidden', state.page !== 'ask');
+      document.getElementById('topbar-sources-btn').classList.toggle('sm:flex', state.page === 'ask');
+
+      // Sidebar nav active styling
+      const activeNav = 'bg-indigo-50/90 text-indigo-700';
+      const inactiveNav = 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900';
+
+      ['ask', 'search', 'settings'].forEach(p => {
+        const el = document.getElementById(`nav-${p}`);
+        if (!el) return;
+        el.className = `w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium transition-colors ${state.page === p ? activeNav : inactiveNav}`;
+      });
+
+      // Top segmented switcher styling
+      const tabActive = 'bg-white text-slate-900 shadow-2xs';
+      const tabInactive = 'text-slate-500 hover:text-slate-800';
+      document.getElementById('tab-search').className = `px-3 py-1 rounded-md text-xs sm:text-[13px] font-medium transition-all ${state.page === 'search' ? tabActive : tabInactive}`;
+      document.getElementById('tab-ask').className = `px-3 py-1 rounded-md text-xs sm:text-[13px] font-medium transition-all ${state.page === 'ask' ? tabActive : tabInactive}`;
+
+      // Highlight active preset in sidebar
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.classList.remove('bg-indigo-50/80', 'text-indigo-700');
+      });
+      if (state.query === PRESETS.oauth) document.getElementById('preset-oauth')?.classList.add('bg-indigo-50/80', 'text-indigo-700');
+      if (state.query === PRESETS.executive) document.getElementById('preset-executive')?.classList.add('bg-indigo-50/80', 'text-indigo-700');
+      if (state.query === PRESETS.offtopic) document.getElementById('preset-offtopic')?.classList.add('bg-indigo-50/80', 'text-indigo-700');
+    }
+
+    function renderRoleUI() {
+      const role = ROLES[state.role];
+      document.getElementById('role-select').value = state.role;
+      document.getElementById('sidebar-avatar').textContent = role.initials;
+      document.getElementById('sidebar-user-id').textContent = role.id;
+      document.getElementById('sidebar-user-role').textContent = role.shortLabel;
+
+      const shieldEl = document.getElementById('role-shield-icon');
+      shieldEl.className = `${role.badgeColor} flex items-center`;
+      shieldEl.innerHTML = role.id === 'denied_user'
+        ? '<i data-lucide="shield-alert" class="w-4 h-4"></i>'
+        : '<i data-lucide="shield-check" class="w-4 h-4"></i>';
+    }
+
+    async function renderAskPage() {
+      const reqId = ++activeRequestSeq;
+      document.getElementById('ask-query-meta').textContent = `Asked by ${state.role}`;
+      document.getElementById('ask-query-text').textContent = state.displayQuery || state.query || 'Enter a question below...';
+      document.getElementById('telemetry-provider').textContent = state.llmProvider;
+      document.getElementById('telemetry-panel').classList.toggle('hidden', !state.telemetryExpanded);
+
+      // Sync Ask AI bottom filter buttons
+      document.querySelectorAll('.ask-filter-btn').forEach(btn => {
+        const f = btn.getAttribute('data-filter');
+        const active = state.askSourceFilters.has(f);
+        btn.className = `ask-filter-btn p-1.5 rounded-md transition-colors ${active ? 'bg-indigo-100 text-indigo-700' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'}`;
+      });
+
+      const answerEl = document.getElementById('ask-answer-container');
+      const actionsRow = document.getElementById('ask-actions-row');
+      const pill = document.getElementById('telemetry-pill');
+
+      if (!state.query || !state.query.trim()) {
+        actionsRow.classList.add('hidden');
+        answerEl.innerHTML = `<div class="text-sm text-slate-500">Type a question below to query WorkMesh.</div>`;
+        return;
+      }
+
+      actionsRow.classList.add('hidden');
+      pill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border bg-slate-50 text-slate-600 border-slate-200';
+      pill.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-indigo-600"></i><span>Querying PostgreSQL + Gemini...</span>`;
+      answerEl.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50/70 p-5 text-sm text-slate-500 flex items-center gap-2.5"><i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-600"></i><span>Running SQL pushdown ACL retrieval and grounded synthesis...</span></div>`;
+      lucide.createIcons();
+
+      const sourceTypes = state.askSourceFilters.size > 0
+        ? Array.from(state.askSourceFilters).map(s => UI_SOURCE_MAP[s]).filter(Boolean)
+        : null;
 
       const t0 = performance.now();
-      let results = [];
-
-      if (currentMode === 'live') {
-        try {
-          const res = await fetch('http://localhost:8000/api/v1/search', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-User-Id': currentUser
-            },
-            body: JSON.stringify({ query: q, limit: 10 })
-          });
-          const data = await res.json();
-          results = data.results || [];
-        } catch (e) {
-          console.warn('Live API unavailable, falling back to simulated data:', e);
-          results = getSimulatedResults(q, currentUser);
-        }
-      } else {
-        await new Promise(r => setTimeout(r, 60)); // realistic 60ms delay
-        results = getSimulatedResults(q, currentUser);
-      }
-
-      spinner.classList.add('hidden');
-      const elapsed = (performance.now() - t0).toFixed(1);
-      timing.innerHTML = `Latency: <span class="text-slate-200 font-semibold">${elapsed} ms</span> (${results.length} hits)`;
-
-      if (results.length === 0) {
-        container.innerHTML = `
-          <div class="p-8 text-center bg-slate-900 border border-slate-800 rounded-xl">
-            <div class="text-rose-400 font-bold mb-1">0 Results Found (Access Denied or Empty Query)</div>
-            <p class="text-xs text-slate-400">If this was a restricted document, pushdown SQL ACL filtering denied read access for <strong>${currentUser}</strong>.</p>
-          </div>
-        `;
+      let data;
+      try {
+        const res = await fetch('/api/v1/ask', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ question: state.query, sourceTypes })
+        });
+        data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      } catch (err) {
+        if (reqId !== activeRequestSeq) return;
+        pill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border bg-rose-50 text-rose-800 border-rose-200';
+        pill.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 text-rose-600"></i><span>API Error</span>`;
+        answerEl.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50/70 p-5 text-sm text-rose-900">Backend request failed: ${escapeHtml(err.message)}</div>`;
+        lucide.createIcons();
         return;
       }
+      if (reqId !== activeRequestSeq) return;
 
-      container.innerHTML = results.map((item, idx) => {
-        const badgeColor = item.source_type === 'GITHUB' ? 'bg-purple-950 text-purple-400 border-purple-800' :
-                           item.source_type === 'SLACK' ? 'bg-emerald-950 text-emerald-400 border-emerald-800' :
-                           'bg-amber-950 text-amber-400 border-amber-800';
-        return `
-          <div class="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-xl p-4 transition shadow-sm flex flex-col gap-2">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center space-x-2">
-                <span class="text-xs font-mono font-bold px-2 py-0.5 rounded border ${badgeColor}">${item.source_type}</span>
-                <a href="${item.source_url}" target="_blank" class="font-semibold text-sm text-indigo-400 hover:underline">${item.title}</a>
+      const latencyMs = Math.round(performance.now() - t0);
+      const citations = Array.isArray(data.citations) ? data.citations : [];
+      const mappedDocs = citations.map((c, idx) => ({
+        id: `cit-${idx}`,
+        title: c.title || 'Untitled',
+        source: mapSourceType(c.sourceType),
+        acl: [state.role],
+        updatedAt: 'live',
+        url: c.url || '',
+        snippet: c.snippet || '',
+        fullContent: `URL: ${c.url || 'N/A'}\n\n${c.snippet || ''}`
+      }));
+      state.lastAuthorizedDocs = mappedDocs;
+
+      if (data.status === 'ERROR') {
+        pill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border bg-rose-50 text-rose-800 border-rose-200';
+        pill.innerHTML = `<i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-rose-600"></i><span>LLM Error · ${latencyMs} ms</span>`;
+        answerEl.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50/70 p-5 text-sm text-rose-900">${escapeHtml(data.answer)}</div>`;
+      } else if (data.status !== 'ANSWERED') {
+        state.lastAnswerPlainText = data.answer || 'No authorized evidence found.';
+        pill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100/70 transition-all';
+        pill.innerHTML = `<i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-600"></i><span>ACL / Grounding Guard · ${latencyMs} ms · 0 cited sources</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 text-amber-600"></i>`;
+        answerEl.innerHTML = `
+          <div class="rounded-xl border border-amber-200/90 bg-amber-50/60 p-5 space-y-3.5">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="shield-alert" class="w-4 h-4"></i>
               </div>
-              <span class="text-xs font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded">RRF Score: ${item.score ? item.score.toFixed(4) : '0.0320'}</span>
+              <div class="space-y-1">
+                <h3 class="text-sm font-semibold text-amber-950">No matching authorized evidence found for <code class="font-mono bg-amber-100/80 px-1.5 py-0.5 rounded text-xs">${escapeHtml(state.role)}</code></h3>
+                <p class="text-[13.5px] text-amber-900/80 leading-relaxed">${escapeHtml(data.answer)} (Either outside the knowledge base or restricted by your role's ACLs.)</p>
+              </div>
             </div>
-            <p class="text-xs text-slate-300 leading-relaxed font-sans">${item.snippet}</p>
-            <div class="flex items-center justify-between text-xs text-slate-500 font-mono pt-2 border-t border-slate-800/60">
-              <span>Author: @${item.author || 'unknown'}</span>
-              <span>Chunk ID: ${item.chunk_id}</span>
+            ${state.role !== 'exec_01' ? `<div class="pl-11"><button onclick="switchRole('exec_01')" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium transition-colors shadow-2xs"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i><span>Switch to Executive (exec_01) to compare</span></button></div>` : ''}
+          </div>`;
+      } else {
+        state.lastAnswerPlainText = data.answer;
+        actionsRow.classList.remove('hidden');
+        pill.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border bg-emerald-50/80 text-emerald-800 border-emerald-200/80 hover:bg-emerald-50 transition-all';
+        pill.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i><span>ACL Verified · ${latencyMs} ms · ${mappedDocs.length} source${mappedDocs.length > 1 ? 's' : ''}</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 text-emerald-600"></i>`;
+        answerEl.innerHTML = formatLiveAnswerHtml(data.answer, citations);
+      }
+
+      const drawer = document.getElementById('sources-drawer');
+      if (state.sourcesDrawerOpen) {
+        drawer.classList.remove('hidden');
+        drawer.classList.add('hidden', 'lg:flex');
+      } else {
+        drawer.classList.add('hidden');
+        drawer.classList.remove('lg:flex');
+      }
+      document.getElementById('sources-drawer-title').textContent = `Sources (${mappedDocs.length})`;
+      document.getElementById('sources-drawer-subtitle').textContent = `Verified for ${state.role}`;
+      document.getElementById('topbar-sources-count').textContent = `Sources (${mappedDocs.length})`;
+
+      const sourcesList = document.getElementById('sources-list');
+      if (mappedDocs.length === 0) {
+        sourcesList.innerHTML = `<div class="text-center py-12 px-4 text-slate-400 space-y-2"><i data-lucide="lock" class="w-6 h-6 mx-auto text-slate-300"></i><p class="text-xs font-medium text-slate-500">No authorized sources cited</p><p class="text-[11px] text-slate-400">Unauthorized or off-topic docs are excluded before generation.</p></div>`;
+      } else {
+        sourcesList.innerHTML = mappedDocs.map((doc, idx) => `
+          <div id="source-card-${idx}" onclick="openPreviewModal('${doc.id}')" class="group bg-white border border-slate-200/90 hover:border-indigo-300 rounded-xl p-3.5 cursor-pointer transition-all shadow-2xs space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">${getSourceIconHtml(doc.source)}<span class="text-xs font-semibold text-slate-800 group-hover:text-indigo-700 truncate">${escapeHtml(doc.title)}</span></div>
+              <span class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">[${idx + 1}]</span>
             </div>
-          </div>
-        `;
-      }).join('');
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${doc.source}</span>
+              <span class="inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70"><i data-lucide="check" class="w-2.5 h-2.5"></i> Access Allowed</span>
+            </div>
+            <p class="text-[12px] text-slate-500 leading-relaxed line-clamp-3">${escapeHtml(doc.snippet)}</p>
+          </div>`).join('');
+      }
+      lucide.createIcons();
     }
 
-    // ==================== ASK AI EXECUTION ====================
-    async function executeAsk() {
-      const q = document.getElementById('ask-input').value.trim();
-      const answerBox = document.getElementById('ask-answer');
-      const citationsBox = document.getElementById('ask-citations');
-      const evidenceList = document.getElementById('ask-evidence-list');
-      const evidenceCount = document.getElementById('evidence-count');
-      const spinner = document.getElementById('ask-spinner');
-      const badge = document.getElementById('guardrail-badge');
-      spinner.classList.remove('hidden');
+    async function renderSearchPage() {
+      const reqId = ++activeRequestSeq;
+      const inputEl = document.getElementById('search-page-input');
+      if (document.activeElement !== inputEl) inputEl.value = state.query;
 
-      let answer = '';
-      let citations = [];
-      let evidence = [];
+      const tabs = ['All Sources', 'Docs', 'GitHub', 'Slack', 'Email'];
+      document.getElementById('search-tabs').innerHTML = tabs.map(t => {
+        const active = state.searchTab === t;
+        return `<button onclick="setSearchTab('${t}')" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}">${t}</button>`;
+      }).join('');
 
-      if (currentMode === 'live') {
-        try {
-          const res = await fetch('http://localhost:8000/api/v1/ask', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-User-Id': currentUser
-            },
-            body: JSON.stringify({ question: q })
-          });
-          const data = await res.json();
-          answer = data.answer || '';
-          citations = data.citations || [];
-        } catch (e) {
-          console.warn('Live API unavailable, using simulated RAG:', e);
-          const sim = getSimulatedAsk(q, currentUser);
-          answer = sim.answer;
-          citations = sim.citations;
-          evidence = sim.evidence;
-        }
-      } else {
-        await new Promise(r => setTimeout(r, 90));
-        const sim = getSimulatedAsk(q, currentUser);
-        answer = sim.answer;
-        citations = sim.citations;
-        evidence = sim.evidence;
-      }
+      const listEl = document.getElementById('search-results-list');
+      const banner = document.getElementById('search-acl-banner');
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
 
-      spinner.classList.add('hidden');
-
-      if (!answer || answer.includes('INSUFFICIENT_EVIDENCE') || answer.includes('insufficient')) {
-        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-950 text-rose-400 border border-rose-800/60';
-        badge.textContent = '✕ Refused: Insufficient Evidence';
-        answerBox.innerHTML = `<span class="text-rose-400 font-semibold">INSUFFICIENT_EVIDENCE</span>: WorkMesh refused to answer because no permission-authorized documents contained sufficient verified context to answer "${q}".`;
-        citationsBox.innerHTML = '<span class="text-slate-500">None (hallucination guardrail active)</span>';
-        evidenceList.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">0 evidence chunks accessible to this identity context.</div>';
-        evidenceCount.textContent = '0 chunks';
+      if (!state.query || !state.query.trim()) {
+        document.getElementById('search-meta-stats').textContent = `Enter a query to search`;
+        listEl.innerHTML = '';
         return;
       }
 
-      badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800/60';
-      badge.textContent = '✓ Grounded with Citations';
+      document.getElementById('search-meta-stats').textContent = `Searching PostgreSQL (GIN + pgvector)...`;
+      const sourceTypes = state.searchTab === 'All Sources' ? null : [UI_SOURCE_MAP[state.searchTab]];
 
-      // Format bracketed citations with hover styling
-      let formatted = answer.replace(/\[(\d+)\]/g, '<span class="inline-block px-1.5 py-0.2 rounded bg-indigo-900/60 text-indigo-300 font-mono text-xs font-bold border border-indigo-700/60 hover:bg-indigo-700 cursor-pointer">[$1]</span>');
-      answerBox.innerHTML = formatted;
+      try {
+        const res = await fetch('/api/v1/search', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ query: state.query, limit: 10, sourceTypes })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+        if (reqId !== activeRequestSeq) return;
 
-      citationsBox.innerHTML = citations.map(c => `
-        <div class="flex items-center space-x-2">
-          <span class="text-indigo-400 font-bold">${c.label || '[' + c.id + ']'}</span>
-          <a href="${c.url}" target="_blank" class="text-slate-300 hover:text-indigo-300 hover:underline truncate">${c.title || c.url}</a>
-        </div>
-      `).join('') || '<span class="text-slate-500">No citations</span>';
+        const results = Array.isArray(data.results) ? data.results : [];
+        state.lastAuthorizedDocs = results.map((r, idx) => ({
+          id: r.chunkId || `res-${idx}`,
+          title: r.title || 'Untitled',
+          source: mapSourceType(r.sourceType),
+          acl: [state.role],
+          updatedAt: 'live',
+          url: r.sourceUrl || '',
+          snippet: r.snippet || '',
+          rrfScore: r.score || 0,
+          fullContent: `URL: ${r.sourceUrl || 'N/A'}\n\n${r.snippet || ''}`
+        }));
 
-      evidenceList.innerHTML = (evidence.length > 0 ? evidence : getSimulatedResults(q, currentUser)).map((item, idx) => `
-        <div class="bg-slate-900/80 border border-slate-800 rounded-lg p-3 text-xs flex flex-col gap-1.5">
-          <div class="flex items-center justify-between">
-            <span class="font-mono text-indigo-400 font-bold">[${idx + 1}] ${item.source_type}</span>
-            <span class="text-slate-500 font-mono">Rank #${idx + 1}</span>
+        document.getElementById('search-meta-stats').textContent = `${results.length} authorized result${results.length === 1 ? '' : 's'} in ${data.searchTimeMs ?? 0} ms · Filtered for ${state.role}`;
+        if (results.length === 0) {
+          listEl.innerHTML = `<div class="text-center py-14 px-4 border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-2"><i data-lucide="search-x" class="w-7 h-7 mx-auto text-slate-300"></i><div class="text-sm font-semibold text-slate-700">No authorized documents found</div><p class="text-xs text-slate-500 max-w-md mx-auto">No matching documents are accessible under ${escapeHtml(state.role)}'s permissions.</p></div>`;
+        } else {
+          listEl.innerHTML = state.lastAuthorizedDocs.map(doc => `
+            <div class="bg-white border border-slate-200/90 hover:border-indigo-300 rounded-xl p-4 transition-all shadow-2xs space-y-2.5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  ${getSourceIconHtml(doc.source)}
+                  <button onclick="openPreviewModal('${escapeJs(doc.id)}')" class="text-sm font-semibold text-slate-900 hover:text-indigo-600 truncate text-left">${escapeHtml(doc.title)}</button>
+                  <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${doc.source}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/70">ACL: ${escapeHtml(state.role)}</span>
+                  <button onclick="askAboutDoc('${escapeJs(doc.title)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-medium transition-colors"><i data-lucide="sparkles" class="w-3 h-3"></i><span>Ask AI</span></button>
+                </div>
+              </div>
+              <p class="text-[13px] text-slate-600 leading-relaxed">${highlightTerms(doc.snippet, state.query)}</p>
+              <div class="flex items-center gap-3 text-[11px] text-slate-400">
+                <span>${escapeHtml(doc.url)}</span>
+                <span>·</span>
+                <span>Hybrid Score: ${Number(doc.rrfScore).toFixed(4)}</span>
+              </div>
+            </div>`).join('');
+        }
+      } catch (err) {
+        if (reqId !== activeRequestSeq) return;
+        listEl.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-900">Search failed: ${escapeHtml(err.message)}</div>`;
+      }
+      lucide.createIcons();
+    }
+
+    function renderSettingsPage() {
+      const grid = document.getElementById('connectors-grid');
+      grid.innerHTML = connectors.map(c => `
+        <div class="bg-white border border-slate-200/90 rounded-xl p-4 shadow-2xs flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center text-slate-700 shrink-0">
+              <i data-lucide="${c.icon}" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-slate-900 truncate">${escapeHtml(c.name)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(c.stats)}</div>
+              <div class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                <i data-lucide="shield" class="w-3 h-3 text-emerald-600"></i>
+                <span>${escapeHtml(c.aclText)}</span>
+              </div>
+            </div>
           </div>
-          <p class="text-slate-300 leading-normal line-clamp-3">${item.snippet}</p>
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 rounded-full shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            ${c.status}
+          </span>
         </div>
       `).join('');
-      evidenceCount.textContent = (evidence.length || 2) + ' chunks';
+
+      document.getElementById('settings-llm-select').value = state.llmProvider;
+
+      const role = ROLES[state.role];
+      const jwtPayload = {
+        sub: role.id,
+        role: role.name.toLowerCase(),
+        groups: role.groups,
+        acl_enforcement: 'postgresql_sql_semi_join',
+        exp: 1766253600
+      };
+      document.getElementById('settings-jwt-preview').textContent = JSON.stringify(jwtPayload, null, 2);
     }
 
-    // ==================== ACL SPLIT TESTER ====================
-    function runSplitTest() {
-      const q = document.getElementById('search-input').value.trim() || 'Confidential Project Phoenix Briefing';
-      const authBox = document.getElementById('split-auth-results');
-      const unauthBox = document.getElementById('split-unauth-results');
+    // =========================================================
+    // INTERACTIONS & EVENT HANDLERS
+    // =========================================================
+    function switchPage(page) {
+      state.page = page;
+      toggleMobileSidebar(false);
+      renderAll();
+    }
 
-      // Alex Engineer Results
-      const authResults = getSimulatedResults(q, 'employee_42');
-      if (authResults.length > 0) {
-        authBox.innerHTML = authResults.map(r => `
-          <div class="bg-slate-950 border border-slate-800 rounded p-2.5">
-            <div class="font-bold text-white flex items-center justify-between">
-              <span>${r.title}</span>
-              <span class="text-emerald-400 text-xs font-mono">READ ALLOWED</span>
-            </div>
-            <p class="text-slate-400 text-xs mt-1 truncate">${r.snippet}</p>
-          </div>
-        `).join('');
+    function handleRoleChange(newRole) {
+      state.role = newRole;
+      renderAll();
+      showToast(`Switched role to ${ROLES[newRole].id} (${ROLES[newRole].name})`);
+    }
+
+    function switchRole(newRole) {
+      handleRoleChange(newRole);
+    }
+
+    function runPreset(key) {
+      state.query = PRESETS[key];
+      state.displayQuery = state.query;
+      state.lastQuestion = state.query;
+      if (state.page === 'settings') state.page = 'ask';
+      toggleMobileSidebar(false);
+      renderAll();
+    }
+
+    function runCustomQuery(q) {
+      state.query = q;
+      state.displayQuery = q;
+      state.lastQuestion = q;
+      if (state.page === 'settings') state.page = 'ask';
+      toggleMobileSidebar(false);
+      renderAll();
+    }
+
+    function startNewSearch() {
+      state.query = '';
+      state.displayQuery = '';
+      state.lastQuestion = '';
+      state.page = 'ask';
+      toggleMobileSidebar(false);
+      renderAll();
+      document.getElementById('ask-input')?.focus();
+    }
+
+    function handleAskSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('ask-input');
+      const val = input.value.trim();
+      if (!val) return;
+      const isGreeting = /^(hi|hello|hey|thanks|thank you|namaste)[!.\s]*$/i.test(val);
+      const wordCount = val.split(/\s+/).length;
+      const isFollowUp = !isGreeting && Boolean(state.lastQuestion) && wordCount <= 6;
+      state.displayQuery = val;
+      if (isFollowUp) {
+        state.query = `${state.lastQuestion} ${val}`;
       } else {
-        authBox.innerHTML = '<div class="text-slate-400 py-4 text-center">0 documents accessible to Alex for this query.</div>';
+        state.query = val;
+        if (!isGreeting) state.lastQuestion = val;
       }
+      input.value = '';
+      renderAll();
+    }
 
-      // Guest Attacker Results
-      const unauthResults = getSimulatedResults(q, 'unauthorized_guest');
-      if (unauthResults.length === 0) {
-        unauthBox.innerHTML = `
-          <div class="text-center py-8">
-            <div class="inline-block px-3 py-1 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded-full font-bold text-xs mb-2">
-              ✓ ZERO PERMISSION LEAKS
-            </div>
-            <p class="text-slate-300 font-semibold text-xs">Query: "${q}"</p>
-            <p class="text-slate-500 text-xs mt-1">PostgreSQL pushdown ACL clause evaluated to FALSE.<br/>Private content withheld from application memory.</p>
-          </div>
-        `;
+    function handleSearchSubmit(e) {
+      e.preventDefault();
+      const val = document.getElementById('search-page-input').value.trim();
+      if (!val) return;
+      state.query = val;
+      renderAll();
+    }
+
+    function setSearchTab(tab) {
+      state.searchTab = tab;
+      renderSearchPage();
+      lucide.createIcons();
+    }
+
+    function toggleAskSourceFilter(source) {
+      if (state.askSourceFilters.has(source)) state.askSourceFilters.delete(source);
+      else state.askSourceFilters.add(source);
+      renderAskPage();
+      lucide.createIcons();
+    }
+
+    function toggleTelemetry() {
+      state.telemetryExpanded = !state.telemetryExpanded;
+      document.getElementById('telemetry-panel').classList.toggle('hidden', !state.telemetryExpanded);
+    }
+
+    function toggleSourcesDrawer() {
+      state.sourcesDrawerOpen = !state.sourcesDrawerOpen;
+      renderAskPage();
+      lucide.createIcons();
+    }
+
+    function highlightSource(idx) {
+      if (!state.sourcesDrawerOpen) {
+        state.sourcesDrawerOpen = true;
+        renderAskPage();
+        lucide.createIcons();
+      }
+      const card = document.getElementById(`source-card-${idx}`);
+      if (!card) return;
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.remove('citation-highlight');
+      void card.offsetWidth; // trigger reflow
+      card.classList.add('citation-highlight');
+    }
+
+    function askAboutDoc(title) {
+      state.query = `Summarize key details from ${title}`;
+      state.page = 'ask';
+      renderAll();
+    }
+
+    function reRunCurrentAsk() {
+      const container = document.getElementById('ask-answer-container');
+      container.style.opacity = '0.4';
+      setTimeout(() => {
+        container.style.opacity = '1';
+        renderAskPage();
+        lucide.createIcons();
+        showToast('Re-evaluated query against PostgreSQL ACLs');
+      }, 220);
+    }
+
+    function copyAnswerText() {
+      const ta = document.createElement('textarea');
+      ta.value = state.lastAnswerPlainText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Answer copied to clipboard');
+    }
+
+    function handleProviderChange(val) {
+      state.llmProvider = val;
+      showToast(`LLM Provider set to ${val}`);
+    }
+
+    // Modals
+    function openPreviewModal(docId) {
+      const doc = (state.lastAuthorizedDocs || []).find(d => d.id === docId);
+      if (!doc) return;
+      document.getElementById('modal-source-badge').textContent = doc.source;
+      document.getElementById('modal-doc-title').textContent = doc.title;
+      document.getElementById('modal-acl-groups').textContent = `ACL: ${doc.acl.join(', ')}`;
+      document.getElementById('modal-updated').textContent = `Updated ${doc.updatedAt}`;
+      document.getElementById('modal-doc-content').textContent = doc.fullContent;
+      const modal = document.getElementById('preview-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closePreviewModal() {
+      const modal = document.getElementById('preview-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openAddSourceModal() {
+      const modal = document.getElementById('add-source-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAddSourceModal() {
+      const modal = document.getElementById('add-source-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleAddConnector(e) {
+      e.preventDefault();
+      const type = document.getElementById('new-connector-type').value;
+      const name = document.getElementById('new-connector-name').value.trim();
+      const aclSync = document.getElementById('new-connector-acl').checked;
+      const iconMap = {
+        'Notion': 'book',
+        'Confluence': 'layers',
+        'Google Drive': 'hard-drive',
+        'Markdown Folder': 'folder'
+      };
+      connectors.push({
+        id: 'c-' + Date.now(),
+        name: `${type}: ${name}`,
+        icon: iconMap[type] || 'database',
+        stats: '142 docs indexed',
+        aclText: aclSync ? 'Auto-sync ACLs ON' : 'Public Workspace',
+        status: 'Synced'
+      });
+      document.getElementById('new-connector-name').value = '';
+      closeAddSourceModal();
+      renderSettingsPage();
+      lucide.createIcons();
+      showToast(`Connected ${type}: ${name}`);
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('mobile-backdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
       } else {
-        unauthBox.innerHTML = '<div class="text-rose-400 py-4 text-center font-bold">⚠️ LEAK DETECTED</div>';
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
       }
     }
 
-    // ==================== SIMULATION ENGINE ====================
-    function getSimulatedResults(query, user) {
-      const qLower = query.toLowerCase();
-      for (const [key, val] of Object.entries(SAMPLE_DATABASE)) {
-        if (qLower.includes(key.toLowerCase()) || key.toLowerCase().includes(qLower)) {
-          if (val.restricted) {
-            if (val.allowed_users && val.allowed_users.includes(user)) {
-              return val.results;
-            }
-            return []; // Restricted and unauthorized!
-          }
-          if (user === 'unauthorized_guest' && val.restricted) return [];
-          return val.results;
-        }
-      }
-      // Fallback generic search
-      if (user === 'unauthorized_guest') return [];
-      return SAMPLE_DATABASE['DC-8692'].results;
+    // Utilities
+    function getSourceIconHtml(source) {
+      const map = {
+        'Docs': '<i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-500 shrink-0"></i>',
+        'GitHub': '<i data-lucide="github" class="w-3.5 h-3.5 text-slate-700 shrink-0"></i>',
+        'Slack': '<i data-lucide="hash" class="w-3.5 h-3.5 text-fuchsia-600 shrink-0"></i>',
+        'Email': '<i data-lucide="mail" class="w-3.5 h-3.5 text-sky-600 shrink-0"></i>'
+      };
+      return map[source] || '<i data-lucide="file" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>';
     }
 
-    function getSimulatedAsk(query, user) {
-      const qLower = query.toLowerCase();
-      for (const [key, val] of Object.entries(SAMPLE_DATABASE)) {
-        if (qLower.includes(key.toLowerCase()) || key.toLowerCase().includes(qLower)) {
-          if (val.restricted && (!val.allowed_users || !val.allowed_users.includes(user))) {
-            return { answer: 'INSUFFICIENT_EVIDENCE', citations: [], evidence: [] };
-          }
-          return { answer: val.answer, citations: val.citations, evidence: val.results };
-        }
-      }
-      if (user === 'unauthorized_guest') {
-        return { answer: 'INSUFFICIENT_EVIDENCE', citations: [], evidence: [] };
-      }
-      const base = SAMPLE_DATABASE['DC-8692'];
-      return { answer: base.answer, citations: base.citations, evidence: base.results };
+    function highlightTerms(text, query) {
+      let safe = escapeHtml(text);
+      const terms = (query || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(t => t.length > 2);
+      terms.forEach(t => {
+        const re = new RegExp(`(${t})`, 'gi');
+        safe = safe.replace(re, '<mark class="bg-indigo-100/80 text-indigo-900 rounded px-0.5">$1</mark>');
+      });
+      return safe;
     }
 
-    // Initial load
-    document.addEventListener('DOMContentLoaded', () => {
-      executeSearch();
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function escapeJs(str) {
+      return String(str).replace(/'/g, "\\'");
+    }
+
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'bg-slate-900 text-white text-xs font-medium px-3.5 py-2.5 rounded-lg shadow-lg flex items-center gap-2 fade-in';
+      el.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i><span>${escapeHtml(msg)}</span>`;
+      container.appendChild(el);
+      lucide.createIcons();
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.2s';
+        setTimeout(() => el.remove(), 200);
+      }, 2400);
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderAll();
     });
   </script>
 </body>

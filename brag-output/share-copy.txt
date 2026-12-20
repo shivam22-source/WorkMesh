@@ -1,0 +1,1 @@
+Most RAG chatbots leak secrets the moment you ask nicely. WorkMesh pushes ACL permissions into PostgreSQL before vector ranking — 95.2% held-out Recall@5, 0 leaks across 512 adversarial queries, and real inline citations.

@@ -46,3 +46,22 @@ def test_ungrounded_code_identifier_flags_apirouce_and_normalizes_parens():
 
     assert resp.status == "ANSWERED"
     assert service.last_ungrounded_code_identifiers == ["APIRource"]
+
+
+def test_greeting_returns_conversational_reply_without_calling_llm():
+    retriever = MagicMock()
+    llm = MagicMock()
+    service = GroundedRagService(
+        retriever=retriever,
+        llm_provider=llm,
+        context_expansion_top_k=0,
+    )
+
+    resp = service.ask(
+        RagAskRequest(question="Hi!", user_id="exec_01", group_ids=["group_executives"])
+    )
+
+    assert resp.status == "ANSWERED"
+    assert "cite the sources" in resp.answer
+    retriever.search.assert_not_called()
+    llm.generate.assert_not_called()

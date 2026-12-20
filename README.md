@@ -4,25 +4,26 @@
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-**Live demo:** coming soon
-<!-- Screenshot / GIF placeholder: ![WorkMesh Demo](docs/assets/demo.gif) -->
+**Demo video:** [Watch the 21s launch demo](brag-output/brag.mp4)
+
+[![WorkMesh Demo](brag-output/brag.jpg)](brag-output/brag.mp4)
 
 ### Architecture (5-Step Flow)
 1. **Search:** Hybrid lexical (`tsvector` GIN) + vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).
 2. **Permission filter:** SQL semi-join ACL pushdown inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbors).
 3. **Evidence assembly:** Top chunks + neighbors formatted within configurable snippet and item budgets.
-4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) returning structured JSON after a `0.45` cosine guard.
-5. **Citations:** Strict post-LLM citation verification (with 1x retry on omitted citations) and ungrounded code-identifier flagging.
+4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) via native JSON mode (`responseMimeType: "application/json"`, `2048` max output tokens) after a `0.45` cosine guard.
+5. **Citations & safety:** Strict post-LLM citation verification (1x retry on omitted citations or malformed JSON, safe `ERROR` fallback so raw JSON never leaks) and ungrounded code-identifier flagging.
 
 ### At a Glance
-- **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 159 pages, 2,293 chunks)
+- **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 158 pages, 1,366 chunks)
 - **0 permission leaks** on real restricted docs and **0 / 512** adversarial scale queries (SQL-level ACL pushdown)
 - **20 / 20 out-of-scope refusals** (`0` hallucinated answers) via cosine guard (`0.45`) + structured Gemini grounding
-- **398 automated tests** (`ruff` + `pytest`, 0 skipped) and **~204 ms p95** retrieval latency over 10k chunks
+- **404 automated tests** passing offline (**396** backend `pytest` [`11` live-Postgres tests skipped offline; `407` total] + **8** frontend `vitest`) and **~204 ms p95** retrieval latency over 10k chunks
 
 ---
 
-## Real Docs Results (FastAPI, 159 Pages, 2,293 Chunks)
+## Real Docs Results (FastAPI, 158 Pages, 1,366 Chunks)
 
 | Split | n | File R@1 | File R@5 | MRR |
 |---|---:|---:|---:|---:|
@@ -36,8 +37,8 @@ Heading-level R@5 on Dev is **50.0%** (stricter section-exact metric). We also e
 ## Answer Quality & Grounding
 
 - **Graded Gemini answers** (pre-grounding-v3 single run):
-  - **Dev (`n=16`):** 10 sahi, 3 adhoora, 1 galat, 2 refused-galat
-  - **Test (`n=21`):** 18 sahi, 2 adhoora, 0 galat, 1 refused-galat (plus 2/2 `NONE` `refused-sahi` and 2/2 exec-only `ANSWERED`)
+  - **Dev (`n=16`):** 10 correct, 3 partial, 1 wrong, 2 false-refusal
+  - **Test (`n=21`):** 18 correct, 2 partial, 0 wrong, 1 false-refusal (plus 2/2 `NONE` correctly refused and 2/2 exec-only `ANSWERED`)
 - **Out-of-scope refusal (`n=20`, 2 runs):** **20/20** refused (`0/20 answered-galat`); **10/20** (general knowledge and creative prompts) were blocked by the `0.45` cosine guard before calling Gemini.
 - **Run-to-run stability:** **9/37** questions flipped between `ANSWERED` and `INSUFFICIENT_EVIDENCE` before grounding v3; reduced to **1/9** on re-test after structured `sufficient` JSON + 1x citation retry.
 
@@ -54,43 +55,67 @@ Document security is enforced via SQL semi-join pushdown inside PostgreSQL befor
 ## Architecture
 
 ```mermaid
-flowchart TD
-    U["Employee / Client"] -->|"Bearer JWT :8000"| A["WorkMesh API (FastAPI)"]
-    G["Connectors (GitHub, Slack, Email, Docs)"] -->|"Ingest"| A
-    A --> L["Grounded LLM (Mock / Gemini / Anthropic)"]
-    A --> D[("PostgreSQL 16 + pgvector<br/>Lexical GIN + Dense HNSW + Pushdown ACLs + Audit")]
+flowchart LR
+    U[Employee / Client] -->|Bearer JWT :8000| API["WorkMesh API<br/>(FastAPI · Local MiniLM · RRF)"]
+    C["Connectors<br/>(GitHub, Slack, Email, Docs)"] -->|Ingest & ACLs| API
+
+    API -->|1. SQL Pushdown ACL<br/>+ Hybrid Search| DB[("PostgreSQL 16 + pgvector<br/>GIN · HNSW · ACLs · Audit")]
+    DB -->|2. Authorized Chunks| API
+
+    API -->|3. Grounded Context| LLM["Grounded LLM<br/>(Gemini / Anthropic / Mock)"]
+    LLM -->|4. Cited Answer / Refusal| API
 ```
+
+---
+
+## Interactive Demo UI (`frontend/`)
+
+WorkMesh includes a **React + Vite + Tailwind** workspace in [`frontend/`](frontend/) wired directly to `/api/v1/ask` and `/api/v1/search`:
+- **Ask AI & Search views:** Inline clickable `[n]` citation chips, expandable **Sources** drawer with chunk snippets, and measured latency + status badges (`ANSWERED`, `INSUFFICIENT_EVIDENCE`, `ERROR`).
+- **Role-switching & ACL comparison:** Built-in persona switcher (`employee_42`, `exec_01`, `employee_dave`, `employee_carol`), per-user recent history, and *"Ask the same question as"* comparison chips.
+- **Production-mode demo proxy (`frontend/server.mjs`):** Mints short-lived HS256 JWTs for whitelisted demo users when `AUTH_MODE=prod` (with per-IP rate limiting and daily Gemini caps; API keys stay server-side).
 
 ---
 
 ## Quick Start
 
+### Option A: Docker (API + PostgreSQL)
+
 ```bash
-# 1. Start PostgreSQL and WorkMesh API
 docker compose -f docker-compose.demo.yml up --build -d
-
-# 2. Ingest a Markdown docs folder into PostgreSQL (source_type=DOCS)
-cd rag-python && python -m app.cli.ingest_docs --dir /path/to/docs --env-file ../.env
-
-# 3. Enable live Gemini in .env
-# LLM_PROVIDER=gemini
-# LLM_MODEL=gemini-3.5-flash-lite
-# GEMINI_API_KEY=your_api_key
-
-# 4. Query with Bearer token (or dev mode simulation header)
-curl -s -X POST http://localhost:8000/api/v1/ask \
-  -H "Content-Type: application/json" -H "X-User-Id: employee_42" \
-  -d '{"question": "How do I run background tasks?"}'
 ```
 
-Run the test suite (**398 passed** with live `test_knowledge` PostgreSQL, 4 deselected with `-m "not real_model"`):
+### Option B: Local Dev (PostgreSQL + Backend + React UI)
 
-```bash
-# Linux / macOS:
-cd rag-python && pytest -m "not real_model" tests
+```powershell
+# 1. Start PostgreSQL (pgvector + GIN)
+docker compose up -d
 
-# Windows (PowerShell):
-cd rag-python; .\.venv\Scripts\python.exe -m pytest -m "not real_model" tests
+# 2. Seed fixtures (+ optional FastAPI docs, excluding release-notes.md)
+python scripts/seed_demo.py --docs-dir /path/to/fastapi/docs/en/docs
+
+# 3. Start FastAPI backend (port 8000)
+cd rag-python
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file ..\.env
+
+# 4. In a second terminal, start React UI (http://localhost:5173)
+cd frontend
+npm install && npm run dev
+```
+
+*(To enable live Gemini in `.env`, set `LLM_PROVIDER=gemini`, `LLM_MODEL=gemini-3.5-flash-lite`, and `GEMINI_API_KEY=your_api_key`. For production-mode JWT proxying, run `npm run demo:server` in `frontend/`.)*
+
+Run the automated test suites (**396 passed, 11 skipped** offline in `rag-python` [`407` total with live `test_knowledge` PostgreSQL] + **8 passed** in `frontend`):
+
+```powershell
+# Backend (Windows PowerShell):
+cd rag-python; .\.venv\Scripts\python.exe -m pytest tests
+
+# Backend (Linux / macOS):
+cd rag-python && pytest tests
+
+# Frontend (Vitest):
+cd frontend && npm test
 ```
 
 ### Sample `/ask` Output
@@ -132,8 +157,10 @@ cd rag-python; .\.venv\Scripts\python.exe -m pytest -m "not real_model" tests
 | **Embeddings & Vector Index** | **Real** | Local `sentence-transformers/all-MiniLM-L6-v2` (384d) + `pgvector` HNSW (`ef_search=200`). |
 | **Lexical & Hybrid RRF** | **Real** | PostgreSQL `tsvector` GIN + query-routed RRF ($k=60$) + `chunk_index + 1` neighbor expansion. |
 | **Pushdown Security & RBAC** | **Real** | SQL semi-join ACL filtering inside PostgreSQL before `LIMIT`; signed JWTs in `prod` mode. |
-| **LLM Provider Layer** | **Real (`gemini`) / Mock default** | `mock-grounded-v1` default for CI (`398` tests); live `gemini-3.5-flash-lite` verified on real docs; `anthropic` implemented. |
-| **Corpus & Connectors** | **Real Docs + Fixtures** | `app.cli.ingest_docs` (159 FastAPI `.md` files / 2,293 chunks), live GitHub API (`sync_real_github.py`), plus JSON fixtures. |
+| **LLM Provider Layer** | **Real (`gemini`) / Mock default** | `mock-grounded-v1` default for CI (`396` offline / `407` total backend tests); live `gemini-3.5-flash-lite` verified on real docs; `anthropic` implemented. |
+| **Web Frontend** | **Real** | React + Vite + Tailwind UI (`frontend/`) + Express JWT demo proxy (`server.mjs`), covered by `8` Vitest tests. |
+| **Reranking** | **Graph boost ON / Cross-Encoder OFF** | `DeterministicReranker` (`EXPERIMENTAL_GRAPH_BOOST = True`) runs by default (+0.00 pp R@5 gain); `CrossEncoderReranker` defaults to `off`. |
+| **Corpus & Connectors** | **Real Docs + Fixtures** | `app.cli.ingest_docs` (158 FastAPI `.md` files / 1,366 chunks), live GitHub API (`sync_real_github.py`), plus JSON fixtures. |
 
 ---
 
