@@ -5,25 +5,20 @@
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
 **Live demo:** coming soon
-<!-- GIF placeholder: ![WorkMesh Demo](docs/assets/demo.gif) -->
+<!-- Screenshot / GIF placeholder: ![WorkMesh Demo](docs/assets/demo.gif) -->
+
+### Architecture (5-Step Flow)
+1. **Search:** Hybrid lexical (`tsvector` GIN) + vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).
+2. **Permission filter:** SQL semi-join ACL pushdown inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbors).
+3. **Evidence assembly:** Top chunks + neighbors formatted within configurable snippet and item budgets.
+4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) returning structured JSON after a `0.45` cosine guard.
+5. **Citations:** Strict post-LLM citation verification (with 1x retry on omitted citations) and ungrounded code-identifier flagging.
 
 ### At a Glance
 - **95.2% File Recall@5** on held-out FastAPI docs (`87.5%` on dev; 159 pages, 2,293 chunks)
 - **0 permission leaks** on real restricted docs and **0 / 512** adversarial scale queries (SQL-level ACL pushdown)
 - **20 / 20 out-of-scope refusals** (`0` hallucinated answers) via cosine guard (`0.45`) + structured Gemini grounding
 - **398 automated tests** (`ruff` + `pytest`, 0 skipped) and **~204 ms p95** retrieval latency over 10k chunks
-
----
-
-## What It Does
-
-WorkMesh indexes multi-source engineering knowledge (Markdown docs, GitHub, Slack, Email) into PostgreSQL 16 + pgvector and answers user questions strictly from authorized evidence. Every query runs through a 5-step pipeline:
-
-1. **Search:** Hybrid lexical (`tsvector` GIN) + dense vector (`all-MiniLM-L6-v2` HNSW) fused with RRF ($k=60$).
-2. **Permission filter:** SQL semi-join ACL pushdown inside PostgreSQL before ranking or `LIMIT` (including `chunk_index + 1` neighbor expansion).
-3. **Evidence assembly:** Top chunks + neighbors formatted within configurable snippet and item budgets.
-4. **Gemini synthesis:** Grounded generation (`gemini-3.5-flash-lite`) returning structured JSON (`sufficient`, `answer`, `cited_chunk_ids`) after a `0.45` cosine guard.
-5. **Citations:** Strict post-LLM citation verification (with 1x retry on omitted citations) and backticked code-identifier flagging.
 
 ---
 
