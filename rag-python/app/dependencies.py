@@ -15,7 +15,11 @@ from app.retrieval.hybrid import HybridRetriever
 @lru_cache(maxsize=1)
 def get_repository() -> KnowledgeRepository:
     settings = get_settings()
-    return PostgresKnowledgeRepository(connection_url=settings.database_url)
+    return PostgresKnowledgeRepository(
+        connection_url=settings.database_url,
+        hnsw_ef_search=settings.hnsw_ef_search,
+        lexical_or_fallback=True,
+    )
 
 
 @lru_cache(maxsize=1)

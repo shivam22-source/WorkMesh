@@ -42,13 +42,77 @@ class UserContext:
     name: str
     role: str
     group_ids: Set[str] = field(default_factory=set)
+    title: str = ""
+    department: str = ""
 
 
 DEFAULT_USER_ID = "employee_42"
-DEFAULT_EMAIL = "employee_42@company.internal"
-DEFAULT_NAME = "Alex Engineer"
+DEFAULT_EMAIL = "alex.engineer@company.internal"
+DEFAULT_NAME = "Alex Mercer"
 DEFAULT_ROLE = "ENGINEER"
-DEFAULT_GROUPS = {"group_engineering", "group_backend"}
+DEFAULT_GROUPS = {"group_engineering", "group_backend", "group_all_staff"}
+
+# Single source of truth for dev-mode enterprise personas (matched by frontend/src/config/demoUsers.js)
+ENTERPRISE_PERSONAS = {
+    "exec_01": {
+        "email": "maya.patel@company.internal",
+        "name": "Maya Patel",
+        "role": "EXECUTIVE",
+        "title": "VP of Engineering & Operations",
+        "department": "Executive",
+        "groups": {
+            "all",
+            "eng",
+            "leadership",
+            "group_executives",
+            "group_finance",
+            "group_security",
+            "group_engineering",
+            "group_backend",
+            "group_all_staff",
+        },
+    },
+    "employee_42": {
+        "email": "alex.engineer@company.internal",
+        "name": "Alex Mercer",
+        "role": "ENGINEER",
+        "title": "Staff Backend Engineer",
+        "department": "Payments & Platform",
+        "groups": {"all", "eng", "group_engineering", "group_backend", "group_all_staff"},
+    },
+    "employee_carol": {
+        "email": "carol.security@company.internal",
+        "name": "Carol Chen",
+        "role": "SECURITY",
+        "title": "Principal Security Engineer",
+        "department": "Trust & Compliance",
+        "groups": {"all", "eng", "security", "group_security", "group_engineering", "group_all_staff"},
+    },
+    "employee_dave": {
+        "email": "dave.intern@company.internal",
+        "name": "Dave Lin",
+        "role": "INTERN",
+        "title": "Engineering Intern",
+        "department": "Developer Experience",
+        "groups": {"all", "eng"},
+    },
+    "employee_bob": {
+        "email": "bob.architect@company.internal",
+        "name": "Bob Vance",
+        "role": "ARCHITECT",
+        "title": "Principal Systems Architect",
+        "department": "Core Architecture",
+        "groups": {"all", "eng", "group_engineering", "group_backend", "group_all_staff"},
+    },
+    "employee_admin": {
+        "email": "sam.admin@company.internal",
+        "name": "Sam Rivera",
+        "role": "ADMIN",
+        "title": "Platform Admin & Staff SRE",
+        "department": "Infrastructure",
+        "groups": {"all", "eng", "security", "group_engineering", "group_backend", "group_security", "group_all_staff"},
+    },
+}
 
 
 def _decode_jwt_token(token: str, settings: Settings) -> UserContext:
@@ -180,19 +244,22 @@ def get_current_user(
     else:
         groups = set(DEFAULT_GROUPS)
 
-    if clean_id.lower() == "employee_admin":
+    persona = ENTERPRISE_PERSONAS.get(clean_id.lower())
+    if persona is not None:
         return UserContext(
-            user_id="employee_admin",
-            email="admin@company.internal",
-            name="Sam Admin",
-            role=clean_role or "ADMIN",
-            group_ids=groups if x_user_groups is not None else {"group_engineering"},
+            user_id=clean_id,
+            email=persona["email"],
+            name=persona["name"],
+            role=clean_role or persona["role"],
+            group_ids=groups if x_user_groups is not None else set(persona["groups"]),
+            title=persona["title"],
+            department=persona["department"],
         )
 
     return UserContext(
         user_id=clean_id,
         email=f"{clean_id}@company.internal",
-        name=f"Test User ({clean_id})",
+        name=f"User ({clean_id})",
         role=clean_role or DEFAULT_ROLE,
         group_ids=groups,
     )

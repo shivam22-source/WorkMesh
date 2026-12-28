@@ -139,7 +139,7 @@ class Settings(BaseSettings):
 
     # Evidence builder & retrieval snippet settings
     retrieval_snippet_max_chars: int = 1500
-    evidence_max_items: int = 8
+    evidence_max_items: int = 6
     evidence_max_snippet_chars: int = 1500
     context_expansion_top_k: int = 3
     rag_min_retrieval_score: float = 0.015
