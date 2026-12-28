@@ -51,3 +51,37 @@ def test_citation_extractor_safely_ignores_out_of_bounds_and_hallucinated_marker
 
     assert len(citations) == 1
     assert citations[0].title == "PR 101"
+
+
+def test_citation_extractor_rewrites_and_drops_dangling_markers():
+    """Rewrites out-of-order markers to 1..N and strips out-of-bounds [4] cleanly."""
+    extractor = CitationExtractor()
+    items = [
+        EvidenceItem(index=1, chunk_id="c1", document_id="d1", source_type="DOCS", title="Doc 1", source_url="docs://1", content="S1", score=0.9),
+        EvidenceItem(index=2, chunk_id="c2", document_id="d2", source_type="DOCS", title="Doc 2", source_url="docs://2", content="S2", score=0.8),
+        EvidenceItem(index=3, chunk_id="c3", document_id="d3", source_type="DOCS", title="Doc 3", source_url="docs://3", content="S3", score=0.7),
+    ]
+    context = EvidenceContext(items=items, formatted_context="")
+
+    raw = "Install multipart for form data [4]. Use UploadFile [3] and File [1, 4]."
+    rewritten, citations = extractor.extract_citations_and_rewrite(raw, context)
+
+    assert [c.title for c in citations] == ["Doc 3", "Doc 1"]
+    assert rewritten == "Install multipart for form data. Use UploadFile [1] and File [2]."
+
+
+def test_citation_extractor_from_numeric_ids_rewrites_inline_markers():
+    """Supports LLM returning 1-based evidence index strings in cited_chunk_ids."""
+    extractor = CitationExtractor()
+    items = [
+        EvidenceItem(index=1, chunk_id="c1", document_id="d1", source_type="EMAIL", title="Email 1", source_url="mail://1", content="S1", score=0.9),
+        EvidenceItem(index=2, chunk_id="c2", document_id="d2", source_type="SLACK", title="Slack 2", source_url="slack://2", content="S2", score=0.8),
+        EvidenceItem(index=3, chunk_id="c3", document_id="d3", source_type="GITHUB", title="PR 3", source_url="gh://3", content="S3", score=0.7),
+    ]
+    context = EvidenceContext(items=items, formatted_context="")
+
+    raw = "PR fixed it [3] after security approval [1] and extra note [4]."
+    rewritten, citations = extractor.extract_citations_from_ids_and_rewrite(raw, ["3", "1"], context)
+
+    assert [c.title for c in citations] == ["PR 3", "Email 1"]
+    assert rewritten == "PR fixed it [1] after security approval [2] and extra note."

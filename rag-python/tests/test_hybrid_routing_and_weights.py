@@ -54,6 +54,30 @@ def test_query_routing_weights_identifier_vs_semantic():
     assert res_sem[0].chunk_id == "c_vec"
 
 
+def test_lexical_safety_override_when_vector_is_noise():
+    lex = MagicMock(spec=LexicalRetriever)
+    vec = MagicMock(spec=VectorRetriever)
+    lex.search.return_value = [_item("c_carol", st="DOCS")]
+    vec.search.return_value = [
+        RagSearchResultItem(
+            chunk_id="c_noise",
+            document_id="doc:noise",
+            source_type="DOCS",
+            title="Templates",
+            snippet="Unrelated docs",
+            source_url="docs://templates",
+            score=0.12,
+        )
+    ]
+
+    retriever = HybridRetriever(lexical_retriever=lex, vector_retriever=vec, enable_query_routing=True)
+    res = retriever.search("who is carol", limit=5)
+
+    assert res[0].chunk_id == "c_carol"
+    assert retriever.last_lexical_count == 1
+    assert math.isclose(retriever.last_top_vector_score, 0.12)
+
+
 def test_settings_default_hnsw_ef_search_and_routing():
     s = Settings(auth_mode="dev")
     assert s.hnsw_ef_search == 200

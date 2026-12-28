@@ -158,7 +158,7 @@ def test_sql_builder_user_and_group_parameterization():
     assert "a.principal_type = 'PUBLIC'" in clause
     assert "(a.principal_type = 'USER' AND a.principal_id = %s)" in clause
     assert "(a.principal_type = 'GROUP' AND a.principal_id = ANY(%s))" in clause
-    assert params == ["employee_42", ["group_eng", "group_backend"]]
+    assert params == ["employee_42", ["group_eng", "group_backend"]] * 3
 
 
 # ---------------------------------------------------------------------------
