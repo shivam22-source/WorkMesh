@@ -35,6 +35,24 @@ class RagAskRequest(BaseModel):
         serialization_alias="sourceTypes",
         description="Optional filter by source system (e.g. GITHUB, SLACK, EMAIL).",
     )
+    user_name: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("userName", "user_name"),
+        serialization_alias="userName",
+        description="Optional caller display name for enterprise context awareness.",
+    )
+    user_title: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("userTitle", "user_title"),
+        serialization_alias="userTitle",
+        description="Optional caller role/title for enterprise context awareness.",
+    )
+    user_department: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("userDepartment", "user_department"),
+        serialization_alias="userDepartment",
+        description="Optional caller department for enterprise context awareness.",
+    )
 
 
 class CitationItem(BaseModel):
