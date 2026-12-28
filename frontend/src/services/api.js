@@ -31,11 +31,14 @@ async function parseErrorMessage(response) {
   return `Request failed with HTTP ${response.status}`;
 }
 
-export async function askWorkMesh({ question, userId, sourceTypes = [] }) {
+export async function askWorkMesh({ question, userId, sourceTypes = [], chatHistory = [] }) {
   const startedAt = performance.now();
   const payload = { question };
   if (sourceTypes.length > 0) {
     payload.sourceTypes = sourceTypes;
+  }
+  if (chatHistory.length > 0) {
+    payload.chatHistory = chatHistory;
   }
 
   const response = await fetch(`${getBaseUrl()}/api/v1/ask`, {
@@ -56,6 +59,15 @@ export async function askWorkMesh({ question, userId, sourceTypes = [] }) {
 
   const data = await response.json();
   return { data, latencyMs };
+}
+
+export async function submitFeedback({ userId, question, answer, rating, retrievedDocIds = [] }) {
+  const response = await fetch(`${getBaseUrl()}/api/v1/feedback`, {
+    method: "POST",
+    headers: buildHeaders(userId),
+    body: JSON.stringify({ question, answer, rating, retrievedDocIds }),
+  });
+  return response.ok;
 }
 
 export async function searchWorkMesh({ query, userId, sourceTypes = [], limit = 15 }) {

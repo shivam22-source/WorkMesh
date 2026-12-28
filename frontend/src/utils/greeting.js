@@ -20,4 +20,4 @@ export function isGreetingQuery(rawInput) {
 }
 
 export const GREETING_TEXT =
-  "I answer questions from your company's documents and cite the sources. Try: 'How do I accept an uploaded file in a request?'";
+  "I answer questions from your authorized company documents and cite every source. Ask about your team, projects, security audits, financials, or engineering docs.";
