@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-**Demo videos:** [21s vertical demo (9:16)](brag-output/brag.mp4) · [Full walkthrough (3m 28s)](docs/assets/workmesh-demo.mp4)
+**Demo videos:** [Full demo (1m 53s)](docs/assets/workmesh-demo.mp4) · [21s vertical demo (9:16)](brag-output/brag.mp4)
 
-[![WorkMesh ACL Demo](docs/assets/acl.gif)](brag-output/brag.mp4)
+[![WorkMesh ACL Demo](docs/assets/acl.gif)](docs/assets/workmesh-demo.mp4)
 
 ### What I Built & Measured
 - **Hybrid retrieval:** **95.2% File Recall@5** on 21 held-out FastAPI doc questions (`87.5%` on 16 dev questions; 158 pages, 1,366 chunks).
