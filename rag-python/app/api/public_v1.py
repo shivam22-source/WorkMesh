@@ -99,11 +99,12 @@ class SearchResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(max_length=1000)
     sourceTypes: Optional[List[str]] = None
     source_types: Optional[List[str]] = None
     userId: Optional[str] = None
     groupIds: Optional[List[str]] = None
+    chatHistory: Optional[List[Dict[str, str]]] = None
 
     @field_validator("question")
     @classmethod
@@ -130,6 +131,22 @@ class AskResponse(BaseModel):
     citations: List[CitationItem]
     confidence: str
     status: str
+    warnings: List[str] = Field(default_factory=list)
+    retrievedDocIds: List[str] = Field(default_factory=list)
+    usage: Optional[Dict[str, Any]] = None
+
+
+class FeedbackRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    answer: str = Field(default="", max_length=5000)
+    rating: str = Field(pattern="^(up|down)$")
+    comment: Optional[str] = Field(default=None, max_length=1000)
+    retrievedDocIds: List[str] = Field(default_factory=list)
+
+
+class FeedbackResponse(BaseModel):
+    status: str = "recorded"
+    rating: str
 
 
 # ---------------------------------------------------------------------------
@@ -291,6 +308,79 @@ def search(
         search_concurrency_limiter.release()
 
 
+from collections import defaultdict, deque
+
+_RATE_LIMIT_MAX_PER_MIN = 120
+_rate_buckets: Dict[str, deque] = defaultdict(deque)
+
+
+def _check_rate_limit(user_id: str) -> None:
+    now = time.monotonic()
+    bucket = _rate_buckets[user_id]
+    while bucket and (now - bucket[0]) > 60.0:
+        bucket.popleft()
+    if len(bucket) >= _RATE_LIMIT_MAX_PER_MIN:
+        raise HTTPException(
+            status_code=429,
+            detail="Rate limit exceeded. Please wait a moment and try again.",
+        )
+    bucket.append(now)
+
+
+@router.post("/feedback", response_model=FeedbackResponse)
+def submit_feedback(
+    request: FeedbackRequest,
+    req: Request,
+    user: Annotated[UserContext, Depends(get_current_user)],
+    repo: Annotated[KnowledgeRepository, Depends(get_repository)],
+) -> FeedbackResponse:
+    """Record thumbs up/down answer feedback in audit_events for eval triage."""
+    client_ip = req.client.host if req.client else None
+    _record_audit_safe(
+        repo=repo,
+        user_id=user.user_id,
+        action="FEEDBACK",
+        resource="knowledge_assistant",
+        details={
+            "rating": request.rating,
+            "question": request.question,
+            "comment": request.comment or "",
+            "retrieved_doc_ids": request.retrievedDocIds,
+        },
+        ip_address=client_ip,
+    )
+    return FeedbackResponse(status="recorded", rating=request.rating)
+
+
+@router.get("/documents/{doc_id:path}/citation")
+def recheck_citation_access(
+    doc_id: str,
+    user: Annotated[UserContext, Depends(get_current_user)],
+    repo: Annotated[KnowledgeRepository, Depends(get_repository)],
+) -> Dict[str, Any]:
+    """Re-verify READ permission when a user clicks a citation link/card."""
+    from app.security.acl import has_read_permission
+
+    doc = repo.get_document(doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found or access denied")
+
+    acls = repo.get_acls_for_resource("SOURCE_RECORD", doc.source_record_id)
+    acls.extend(repo.get_acls_for_resource("DOCUMENT", doc.id))
+    if not has_read_permission(acls, user_id=user.user_id, group_ids=user.group_ids):
+        logger.warning("citation_recheck_denied user_id=%s doc_id=%s", user.user_id, doc_id)
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    return {
+        "allowed": True,
+        "docId": doc.id,
+        "title": doc.title,
+        "sourceType": doc.source_type,
+        "url": doc.url,
+        "updatedAt": doc.updated_at.isoformat() if doc.updated_at else None,
+    }
+
+
 @router.post("/ask", response_model=AskResponse)
 def ask(
     request: AskRequest,
@@ -300,6 +390,7 @@ def ask(
     repo: Annotated[KnowledgeRepository, Depends(get_repository)],
 ) -> AskResponse:
     """Execute grounded question answering with verifiable citations."""
+    _check_rate_limit(user.user_id)
     if not search_concurrency_limiter.acquire():
         raise ConcurrencyLimitExceededError(
             retry_after=get_settings().search_retry_after_seconds
@@ -308,19 +399,11 @@ def ask(
     try:
         client_ip = req.client.host if req.client else None
 
+        t_ask_start = time.perf_counter()
         logger.info(
             "ask_initiated user_id=%s question='%s'",
             user.user_id,
             request.question,
-        )
-
-        _record_audit_safe(
-            repo=repo,
-            user_id=user.user_id,
-            action="ASK",
-            resource="knowledge_assistant",
-            details={"question": request.question},
-            ip_address=client_ip,
         )
 
         rag_request = RagAskRequest(
@@ -328,9 +411,30 @@ def ask(
             user_id=user.user_id,
             group_ids=list(user.group_ids),
             source_types=request.resolved_source_types,
+            user_name=user.name or None,
+            user_title=user.title or None,
+            user_department=user.department or None,
         )
 
-        rag_response = rag_service.ask(rag_request)
+        rag_response = rag_service.ask(rag_request, chat_history=request.chatHistory)
+        retrieved_doc_ids = list(getattr(rag_service, "last_retrieved_doc_ids", []) or [])
+        usage = dict(getattr(rag_service, "last_usage", {}) or {})
+        ask_latency_ms = round((time.perf_counter() - t_ask_start) * 1000, 1)
+
+        _record_audit_safe(
+            repo=repo,
+            user_id=user.user_id,
+            action="ASK",
+            resource="knowledge_assistant",
+            details={
+                "question": request.question,
+                "status": rag_response.status,
+                "retrieved_doc_ids": retrieved_doc_ids,
+                "latency_ms": ask_latency_ms,
+                "usage": usage,
+            },
+            ip_address=client_ip,
+        )
 
         citations = [
             CitationItem(
@@ -342,12 +446,25 @@ def ask(
             for c in (rag_response.citations or [])
         ]
 
+        ungrounded = list(getattr(rag_service, "last_ungrounded_code_identifiers", []) or [])
+        warnings = (
+            [
+                "Verify code identifier(s) not matched verbatim in retrieved snippets: "
+                + ", ".join(ungrounded)
+            ]
+            if ungrounded
+            else []
+        )
+
         return AskResponse(
             question=rag_response.question,
             answer=rag_response.answer,
             citations=citations,
             confidence=rag_response.confidence,
             status=rag_response.status,
+            warnings=warnings,
+            retrievedDocIds=retrieved_doc_ids,
+            usage=usage or None,
         )
     finally:
         search_concurrency_limiter.release()

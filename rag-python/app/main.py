@@ -26,6 +26,7 @@ from app.common.config import DEFAULT_DEV_JWT_SECRET, Settings, get_settings
 from app.contracts.errors import ErrorDetail, ErrorResponse
 from app.indexing.repository import DatabaseUnavailableError
 from app.rag.llm import DailyCapExceededError
+from app.security.masking import SecretRedactingLogFilter
 
 _request_id_ctx: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
     "workmesh_request_id", default=None
@@ -63,12 +64,16 @@ class JsonLogFormatter(logging.Formatter):
 
 
 def configure_logging(level: str) -> None:
-    """Emit one JSON object per log line for unified observability."""
+    """Emit one JSON object per log line for unified observability with secret redaction."""
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonLogFormatter())
+    handler.addFilter(SecretRedactingLogFilter())
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level.upper())
+    # Prevent httpx from logging full request URLs containing API keys (?key=...)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def _status_to_error_code(status_code: int) -> str:
