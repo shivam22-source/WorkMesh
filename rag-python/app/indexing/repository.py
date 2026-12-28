@@ -1126,7 +1126,7 @@ class PostgresKnowledgeRepository(KnowledgeRepository):
         from pgvector.psycopg import register_vector
 
         try:
-            conn = psycopg.connect(self.connection_url)
+            conn = psycopg.connect(self.connection_url, connect_timeout=5)
             register_vector(conn)
             return conn
         except (psycopg.OperationalError, psycopg.DatabaseError, ConnectionError, OSError) as e:

@@ -113,6 +113,8 @@ class HybridRetriever:
             "graphMs": 0.0,
             "rerankMs": 0.0,
         }
+        self.last_lexical_count: int = 0
+        self.last_top_vector_score: float = 0.0
 
     @staticmethod
     def _looks_like_identifier(query: str, classification: ClassificationResult) -> bool:
@@ -208,6 +210,22 @@ class HybridRetriever:
             group_ids=effective_group_ids,
         )
         vector_ms = round((time.perf_counter() - t_vec0) * 1000.0, 2)
+
+        self.last_lexical_count = len(lexical_candidates)
+        top_vec_score = max((c.score for c in vector_candidates), default=0.0)
+        self.last_top_vector_score = float(top_vec_score)
+
+        # If vector similarity is pure noise (< 0.30, typical on short proper-noun/person
+        # queries like "who is carol") while lexical found exact matches, let lexical lead
+        # so unrelated high-weight vector hits never bury real authorized matches.
+        if lexical_candidates and vector_candidates and top_vec_score < 0.30:
+            lex_weight, vec_weight = self.routing_weights.get("identifier", (1.6, 0.4))
+            logger.debug(
+                "hybrid_lexical_safety_override query='%s' lex_hits=%d top_vec=%.4f",
+                cleaned_query,
+                len(lexical_candidates),
+                top_vec_score,
+            )
 
         # Fuse and deduplicate ACL-filtered results
         t_fuse0 = time.perf_counter()
