@@ -15,7 +15,7 @@ describe("WorkMesh Frontend UI States & Formatting", () => {
     render(<App />);
 
     expect(
-      screen.getByText("Each question is independent; previous messages are not remembered.")
+      screen.getByText(/Follow-ups supported within your session; permissions checked on every turn\./i)
     ).toBeInTheDocument();
 
     const input = screen.getByLabelText("Ask question");
@@ -25,7 +25,7 @@ describe("WorkMesh Frontend UI States & Formatting", () => {
     const greetingCard = await screen.findByTestId("state-greeting");
     expect(greetingCard).toBeInTheDocument();
     expect(greetingCard).toHaveTextContent(
-      "I answer questions from your company's documents and cite the sources. Try: 'How do I accept an uploaded file in a request?'"
+      "I answer questions from your authorized company documents and cite every source. Ask about your team, projects, security audits, financials, or engineering docs."
     );
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -35,7 +35,7 @@ describe("WorkMesh Frontend UI States & Formatting", () => {
       ok: true,
       json: async () => ({
         question: "What did Alex send to Bob about Project Phoenix?",
-        answer: "I do not have sufficient authorized documentation or evidence to answer this question.",
+        answer: "I couldn't find information about this in the sources you have access to.",
         citations: [],
         confidence: "LOW",
         status: "INSUFFICIENT_EVIDENCE",
@@ -53,7 +53,7 @@ describe("WorkMesh Frontend UI States & Formatting", () => {
     const insufficientCard = await screen.findByTestId("state-insufficient");
     expect(insufficientCard).toBeInTheDocument();
     expect(insufficientCard).toHaveTextContent(
-      "No matching information was found in your accessible documents."
+      "I couldn't find information about this in the sources you have access to."
     );
     expect(insufficientCard.textContent.toLowerCase()).not.toContain("acl");
     expect(insufficientCard.textContent.toLowerCase()).not.toContain("permission");

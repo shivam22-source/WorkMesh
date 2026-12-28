@@ -13,7 +13,7 @@ export function SourcesDrawer({
   if (!isOpen) return null;
 
   return (
-    <aside className="w-80 xl:w-96 border-l border-slate-200/80 bg-slate-50/60 flex flex-col shrink-0 overflow-hidden">
+    <aside className="w-72 xl:w-[340px] border-l border-slate-200/80 bg-slate-50/60 flex flex-col shrink-0 overflow-hidden">
       <div className="px-4 py-3.5 border-b border-slate-200/80 bg-white flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">

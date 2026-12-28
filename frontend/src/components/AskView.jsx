@@ -13,10 +13,12 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   User,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { DEMO_USERS, EXAMPLE_PROMPTS } from "../config/demoUsers";
+import { DEMO_USERS, getDemoUser, getExamplePromptsForUser } from "../config/demoUsers";
 import { GREETING_TEXT } from "../utils/greeting";
 
 const SOURCE_FILTER_BUTTONS = [
@@ -27,9 +29,9 @@ const SOURCE_FILTER_BUTTONS = [
 ];
 
 function formatElapsed(ms) {
-  const val = Number(ms || 0);
+  const val = Math.round(Number(ms || 0));
   if (val >= 1000) {
-    return `${(val / 1000).toFixed(2)}s (${val} ms)`;
+    return `${(val / 1000).toFixed(2)}s`;
   }
   return `${val} ms`;
 }
@@ -53,7 +55,7 @@ function renderInlineTextWithCitations(text, citations, onCitationClick, keyPref
               key={`${keyPrefix}-cit-${idx}-${citNum}`}
               type="button"
               onClick={() => onCitationClick(citNum)}
-              className="inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-xs font-semibold align-baseline transition-colors"
+              className="inline-flex items-center px-1 py-0.25 ml-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/80 text-xs font-semibold align-baseline transition-colors"
               title={citations[citNum - 1]?.title || `Source ${citNum}`}
             >
               [{citNum}]
@@ -138,6 +140,7 @@ function TurnItem({
   onAskAsUser,
   onCitationClick,
   onToggleSourcesDrawer,
+  onFeedback,
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -223,6 +226,13 @@ function TurnItem({
             )}
           </div>
 
+          {Array.isArray(turn.warnings) && turn.warnings.length > 0 && (
+            <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200/80 text-xs text-amber-800">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+              <span>{turn.warnings.join(" • ")}</span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
@@ -240,16 +250,42 @@ function TurnItem({
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Ask Again</span>
             </button>
-            {isLast && (
+            <button
+              type="button"
+              onClick={() => onToggleSourcesDrawer(turn.id)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Sources ({turn.citations.length})</span>
+            </button>
+            <div className="flex items-center gap-1 ml-auto">
               <button
                 type="button"
-                onClick={onToggleSourcesDrawer}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                aria-label="Helpful answer"
+                onClick={() => onFeedback?.(turn, "up")}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  turn.feedback === "up"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                }`}
+                title="Helpful"
               >
-                <BookOpen className="w-3.5 h-3.5" />
-                <span>Toggle Sources ({turn.citations.length})</span>
+                <ThumbsUp className="w-3.5 h-3.5" />
               </button>
-            )}
+              <button
+                type="button"
+                aria-label="Unhelpful answer"
+                onClick={() => onFeedback?.(turn, "down")}
+                className={`p-1.5 rounded-lg transition-colors ${
+                  turn.feedback === "down"
+                    ? "bg-rose-50 text-rose-700"
+                    : "text-slate-400 hover:text-rose-700 hover:bg-rose-50"
+                }`}
+                title="Needs improvement"
+              >
+                <ThumbsDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -262,7 +298,7 @@ function TurnItem({
             <span>No matching evidence · {formatElapsed(turn.latencyMs)}</span>
           </div>
           <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/90 text-[14.5px] font-medium text-slate-800">
-            No matching information was found in your accessible documents.
+            I couldn&apos;t find information about this in the sources you have access to.
           </div>
         </div>
       )}
@@ -318,6 +354,7 @@ function TurnItem({
 }
 
 export function AskView({
+  activeUserId,
   turns,
   inputValue,
   onInputChange,
@@ -329,47 +366,62 @@ export function AskView({
   onRunExample,
   onCitationClick,
   onToggleSourcesDrawer,
+  onFeedback,
 }) {
   const bottomRef = useRef(null);
+  const activeUser = getDemoUser(activeUserId);
+  const userExamples = getExamplePromptsForUser(activeUser.id);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [turns.length]);
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full relative">
+    <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
       {/* Scrollable Thread Workspace */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-5 pb-32">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 xl:px-8 pt-5 pb-6">
         <div className="max-w-3xl mx-auto space-y-5">
-          {/* Single-Turn Backend Notice */}
-          <div className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-            <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span>Each question is independent; previous messages are not remembered.</span>
+          {/* Active Persona Context Banner */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+            <div className="flex items-center gap-2 min-w-0">
+              <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">
+                Viewing as <strong className="text-slate-800">{activeUser.name}</strong> ({activeUser.shortRole}) • Follow-ups supported within your session; permissions checked on every turn.
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              {activeUser.groups.length} access group{activeUser.groups.length === 1 ? "" : "s"}
+            </span>
           </div>
 
           {/* Idle State */}
           {turns.length === 0 && (
-            <div className="py-10 text-center space-y-6 fade-in">
+            <div className="py-8 text-center space-y-6 fade-in">
               <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200/70 text-indigo-600 flex items-center justify-center mx-auto">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div className="space-y-1.5 max-w-md mx-auto">
                 <h1 className="text-lg font-semibold text-slate-900">Ask WorkMesh</h1>
                 <p className="text-sm text-slate-500">
-                  Ask a standalone question across FastAPI docs, GitHub PRs, Slack threads, and Emails.
+                  Permission-aware enterprise RAG across Org Docs, Exec Briefs, GitHub, Slack, and Email.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl mx-auto">
-                {EXAMPLE_PROMPTS.map((example) => (
-                  <button
-                    key={example.id}
-                    type="button"
-                    onClick={() => onRunExample(example)}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-xs font-medium text-slate-700 transition-colors"
-                  >
-                    {example.label}
-                  </button>
-                ))}
+              <div className="space-y-2 max-w-2xl mx-auto">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Suggested for {activeUser.name} ({activeUser.shortRole})
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {userExamples.map((example) => (
+                    <button
+                      key={example.id}
+                      type="button"
+                      onClick={() => onRunExample(example)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 text-xs font-medium text-slate-700 transition-colors"
+                    >
+                      {example.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -384,14 +436,15 @@ export function AskView({
               onAskAsUser={onAskAsUser}
               onCitationClick={onCitationClick}
               onToggleSourcesDrawer={onToggleSourcesDrawer}
+              onFeedback={onFeedback}
             />
           ))}
           <div ref={bottomRef} />
         </div>
       </div>
 
-      {/* Floating Bottom Input Bar */}
-      <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-white via-white to-white/0 pt-6 pb-4 px-4 sm:px-8">
+      {/* Fixed Non-Overlapping Footer Input Bar */}
+      <div className="shrink-0 border-t border-slate-200/70 bg-white px-4 sm:px-6 xl:px-8 py-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -405,7 +458,7 @@ export function AskView({
               type="text"
               value={inputValue}
               onChange={(e) => onInputChange(e.target.value)}
-              placeholder="Ask a standalone question across company knowledge..."
+              placeholder={`Ask as ${activeUser.name} across company knowledge...`}
               aria-label="Ask question"
               className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none py-1 min-w-0"
             />

@@ -1,5 +1,5 @@
 import { Box, Clock, HelpCircle, Plus, Search, Sparkles, X } from "lucide-react";
-import { EXAMPLE_PROMPTS, getDemoUser } from "../config/demoUsers";
+import { getDemoUser, getExamplePromptsForUser } from "../config/demoUsers";
 
 export function Sidebar({
   page,
@@ -14,12 +14,13 @@ export function Sidebar({
   onCloseMobile,
 }) {
   const activeUser = getDemoUser(activeUserId);
+  const userExamples = getExamplePromptsForUser(activeUser.id);
 
   return (
     <aside
       className={`${
         mobileOpen ? "fixed inset-y-0 left-0 z-40 flex" : "hidden lg:flex"
-      } w-64 shrink-0 bg-slate-50 border-r border-slate-200/80 flex-col justify-between select-none`}
+      } w-56 xl:w-64 shrink-0 bg-slate-50 border-r border-slate-200/80 flex-col justify-between select-none`}
     >
       <div className="p-3.5 space-y-5 overflow-y-auto flex-1">
         {/* Brand Header */}
@@ -87,13 +88,13 @@ export function Sidebar({
           </button>
         </nav>
 
-        {/* Example Question Buttons */}
+        {/* Role-Specific Example Question Buttons */}
         <div>
           <div className="px-2.5 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Try Examples
+            Try as {activeUser.name.split(" ")[0]}
           </div>
           <div className="space-y-1">
-            {EXAMPLE_PROMPTS.map((example) => (
+            {userExamples.map((example) => (
               <button
                 key={example.id}
                 type="button"
@@ -101,6 +102,7 @@ export function Sidebar({
                   onRunExample(example);
                   onCloseMobile();
                 }}
+                title={example.question}
                 className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 transition-colors text-left"
               >
                 <HelpCircle className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -146,15 +148,18 @@ export function Sidebar({
 
       {/* Bottom Active Demo User Badge */}
       <div className="border-t border-slate-200/80 p-3 bg-slate-50">
-        <div className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg">
+        <div className="flex items-start gap-2.5 px-2 py-1.5 rounded-lg">
           <div
-            className={`w-8 h-8 rounded-full font-semibold text-xs flex items-center justify-center shrink-0 border ${activeUser.avatarClass}`}
+            className={`w-8 h-8 rounded-full font-semibold text-xs flex items-center justify-center shrink-0 border mt-0.5 ${activeUser.avatarClass}`}
           >
             {activeUser.initials}
           </div>
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-slate-800 truncate">{activeUser.id}</div>
+            <div className="text-[13px] font-semibold text-slate-800 truncate">{activeUser.name}</div>
             <div className="text-[11px] text-slate-500 truncate">{activeUser.shortRole}</div>
+            <div className="text-[10px] text-slate-400 truncate mt-0.5">
+              {activeUser.id} • {activeUser.groups.length} group{activeUser.groups.length === 1 ? "" : "s"}
+            </div>
           </div>
         </div>
       </div>

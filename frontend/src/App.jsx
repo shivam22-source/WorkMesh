@@ -6,7 +6,7 @@ import { SearchView } from "./components/SearchView";
 import { Sidebar } from "./components/Sidebar";
 import { SourcesDrawer } from "./components/SourcesDrawer";
 import { DEMO_USERS } from "./config/demoUsers";
-import { askWorkMesh, searchWorkMesh } from "./services/api";
+import { askWorkMesh, searchWorkMesh, submitFeedback } from "./services/api";
 import { isGreetingQuery } from "./utils/greeting";
 
 const INITIAL_SEARCH_STATE = {
@@ -17,10 +17,29 @@ const INITIAL_SEARCH_STATE = {
 };
 
 let nextSeq = 1;
+const IS_DEMO_MODE = String(import.meta.env.VITE_DEMO_MODE ?? "true").toLowerCase() !== "false";
+
+function getInitialUserId() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("as");
+    if (fromUrl && DEMO_USERS.some((u) => u.id === fromUrl)) {
+      window.sessionStorage.setItem("workmesh_active_user", fromUrl);
+      return fromUrl;
+    }
+    const fromSession = window.sessionStorage.getItem("workmesh_active_user");
+    if (fromSession && DEMO_USERS.some((u) => u.id === fromSession)) {
+      return fromSession;
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+  return DEMO_USERS[0].id;
+}
 
 export default function App() {
   const [page, setPage] = useState("ask"); // ask | search
-  const [activeUserId, setActiveUserId] = useState(DEMO_USERS[0].id);
+  const [activeUserId, setActiveUserId] = useState(getInitialUserId);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   // Per-user chat sessions: { [userId]: [{ id, title, turns }] }
@@ -81,6 +100,16 @@ export default function App() {
     const hasCurrentSess = Boolean(
       currentSessId && existingSessions.some((s) => s.id === currentSessId)
     );
+    const activeSessObj = hasCurrentSess
+      ? existingSessions.find((s) => s.id === currentSessId)
+      : null;
+    const chatHistory =
+      !forceNewSession && activeSessObj
+        ? activeSessObj.turns
+            .filter((t) => t.id !== replaceTurnId && t.userId === overrideUserId && t.phase !== "loading")
+            .slice(-6)
+            .map((t) => ({ role: "user", content: t.question }))
+        : [];
 
     const sessionId = hasCurrentSess ? currentSessId : `sess-${nextSeq++}`;
     const turnId = replaceTurnId || `turn-${nextSeq++}`;
@@ -94,6 +123,7 @@ export default function App() {
       userId: overrideUserId,
       answer: "",
       citations: [],
+      warnings: [],
       confidence: "",
       latencyMs: 0,
       errorMessage: "",
@@ -125,6 +155,7 @@ export default function App() {
         question,
         userId: overrideUserId,
         sourceTypes: askSourceFilters,
+        chatHistory,
       });
 
       const status = String(data.status || "").toUpperCase();
@@ -134,6 +165,10 @@ export default function App() {
           question: data.question || question,
           answer: data.answer || "",
           citations: Array.isArray(data.citations) ? data.citations : [],
+          warnings: Array.isArray(data.warnings) ? data.warnings : [],
+          retrievedDocIds: Array.isArray(data.retrievedDocIds) ? data.retrievedDocIds : [],
+          usage: data.usage || null,
+          feedback: null,
           confidence: data.confidence || "",
           latencyMs,
           errorMessage: "",
@@ -193,11 +228,43 @@ export default function App() {
 
   const handleUserChange = (newUserId) => {
     setActiveUserId(newUserId);
+    // Isolate persona per browser tab using sessionStorage + URL ?as= param (never shared localStorage)
+    try {
+      window.sessionStorage.setItem("workmesh_active_user", newUserId);
+      const url = new URL(window.location.href);
+      url.searchParams.set("as", newUserId);
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // Ignore storage/history errors
+    }
+    // Spec 3.2: Switching users clears chat history, context, and cached answers
+    setSessionsByUser({});
+    setActiveSessionIdByUser({});
     setFocusedTurnId(null);
     setActiveCitationIndex(null);
+    setPreviewItem(null);
     setAskInput("");
+    setSearchState(INITIAL_SEARCH_STATE);
     if (page === "search" && searchQuery.trim()) {
       runSearch(searchQuery, searchTab, newUserId);
+    }
+  };
+
+  const handleFeedback = async (turn, rating) => {
+    const sessId = activeSessionIdByUser[turn.userId];
+    if (sessId) {
+      updateTurnInSession(turn.userId, sessId, turn.id, { feedback: rating });
+    }
+    try {
+      await submitFeedback({
+        userId: turn.userId,
+        question: turn.question,
+        answer: turn.answer,
+        rating,
+        retrievedDocIds: turn.retrievedDocIds || [],
+      });
+    } catch {
+      // Non-blocking feedback logging
     }
   };
 
@@ -293,25 +360,27 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Whitelisted Demo User Switcher */}
-            <div className="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs transition-colors">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span className="hidden md:inline text-xs text-slate-500 font-medium">
-                Viewing as:
-              </span>
-              <select
-                aria-label="Viewing User"
-                value={activeUserId}
-                onChange={(e) => handleUserChange(e.target.value)}
-                className="bg-transparent text-xs sm:text-[13px] font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
-              >
-                {DEMO_USERS.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Demo User Switcher (gated behind VITE_DEMO_MODE flag) */}
+            {IS_DEMO_MODE && (
+              <div className="flex items-center gap-2 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs transition-colors">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="hidden md:inline text-xs text-slate-500 font-medium">
+                  Viewing as:
+                </span>
+                <select
+                  aria-label="Viewing User"
+                  value={activeUserId}
+                  onChange={(e) => handleUserChange(e.target.value)}
+                  className="bg-transparent text-xs sm:text-[13px] font-semibold text-slate-800 focus:outline-none cursor-pointer pr-1"
+                >
+                  {DEMO_USERS.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Sources Drawer Toggle */}
             {page === "ask" && (
@@ -331,6 +400,7 @@ export default function App() {
         {page === "ask" ? (
           <main className="flex-1 flex min-h-0 overflow-hidden">
             <AskView
+              activeUserId={activeUserId}
               turns={turns}
               inputValue={askInput}
               onInputChange={setAskInput}
@@ -350,7 +420,15 @@ export default function App() {
                   setPreviewItem(targetCit);
                 }
               }}
-              onToggleSourcesDrawer={() => setSourcesDrawerOpen((prev) => !prev)}
+              onToggleSourcesDrawer={(turnId) => {
+                if (turnId && turnId !== focusedTurnId) {
+                  setFocusedTurnId(turnId);
+                  setSourcesDrawerOpen(true);
+                } else {
+                  setSourcesDrawerOpen((prev) => !prev);
+                }
+              }}
+              onFeedback={handleFeedback}
             />
             <SourcesDrawer
               isOpen={sourcesDrawerOpen}
