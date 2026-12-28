@@ -82,15 +82,35 @@ def build_acl_where_clause(
 
     principals_sql = " OR ".join(principal_conditions)
 
-    clause = f"""EXISTS (
-        SELECT 1 FROM acl_references {acl_alias}
-        WHERE UPPER({acl_alias}.permission) = 'READ'
-          AND (
-              ({acl_alias}.resource_type = 'SOURCE_RECORD' AND {acl_alias}.resource_id = {doc_alias}.source_record_id)
-              OR ({acl_alias}.resource_type = 'DOCUMENT' AND {acl_alias}.resource_id = {doc_alias}.id)
-              OR ({acl_alias}.resource_type = 'CHUNK' AND {acl_alias}.resource_id = {chunk_alias}.id)
-          )
-          AND ({principals_sql})
+    # Split into 3 separate equality-keyed EXISTS checks so PostgreSQL uses the
+    # partial composite index idx_acl_read_lookup (resource_type, resource_id, principal_type, principal_id)
+    # instead of a multi-million-row Nested Loop Semi Join with OR join filters.
+    p_src = list(params)
+    p_doc = list(params)
+    p_chk = list(params)
+
+    clause = f"""(
+        EXISTS (
+            SELECT 1 FROM acl_references {acl_alias}
+            WHERE UPPER({acl_alias}.permission) = 'READ'
+              AND {acl_alias}.resource_type = 'SOURCE_RECORD'
+              AND {acl_alias}.resource_id = {doc_alias}.source_record_id
+              AND ({principals_sql})
+        )
+        OR EXISTS (
+            SELECT 1 FROM acl_references {acl_alias}
+            WHERE UPPER({acl_alias}.permission) = 'READ'
+              AND {acl_alias}.resource_type = 'DOCUMENT'
+              AND {acl_alias}.resource_id = {doc_alias}.id
+              AND ({principals_sql})
+        )
+        OR EXISTS (
+            SELECT 1 FROM acl_references {acl_alias}
+            WHERE UPPER({acl_alias}.permission) = 'READ'
+              AND {acl_alias}.resource_type = 'CHUNK'
+              AND {acl_alias}.resource_id = {chunk_alias}.id
+              AND ({principals_sql})
+        )
     )"""
 
-    return clause, params
+    return clause, p_src + p_doc + p_chk
