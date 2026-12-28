@@ -48,11 +48,13 @@ class EvidenceBuilder:
             else settings.evidence_max_snippet_chars
         )
 
-    def build(self, candidates: List[RagSearchResultItem]) -> EvidenceContext:
+    def build(self, candidates: List[RagSearchResultItem], max_per_doc: int = 2) -> EvidenceContext:
         """Construct EvidenceContext from reranked candidate chunks.
 
         Invariants:
-        - Contains at most max_items authorized chunks.
+        - Contains at most max_items authorized chunks (default 6).
+        - Deduplicates so at most max_per_doc chunks (default 2) come from the same document_id,
+          preserving cross-functional/cross-layer diversity (e.g. Backend + Security + Finance).
         - Snippets are cleanly truncated within max_snippet_chars.
         - Graph metadata and relationship edge names are strictly excluded.
         - Assigns stable 1-based sequential indices (1..N).
@@ -60,7 +62,17 @@ class EvidenceBuilder:
         if not candidates:
             return EvidenceContext(items=[], formatted_context="")
 
-        selected_candidates = candidates[: self.max_items]
+        selected_candidates: List[RagSearchResultItem] = []
+        per_doc_counts = {}
+        for cand in candidates:
+            if len(selected_candidates) >= self.max_items:
+                break
+            cnt = per_doc_counts.get(cand.document_id, 0)
+            if cnt >= max_per_doc:
+                continue
+            per_doc_counts[cand.document_id] = cnt + 1
+            selected_candidates.append(cand)
+
         items: List[EvidenceItem] = []
         formatted_blocks: List[str] = []
 

@@ -45,6 +45,9 @@ class LlmResponse(BaseModel):
 
     content: str
     model: str = "mock-grounded-v1"
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -260,7 +263,7 @@ class GeminiLlmProvider(LlmProvider):
         url = f"{self.API_BASE}/models/{self.model}:generateContent"
         generation_config: Dict[str, Any] = {
             "maxOutputTokens": self._max_output_tokens,
-            "temperature": 0.0,
+            "temperature": 0.1,
         }
         if '"sufficient"' in system_prompt and '"cited_chunk_ids"' in system_prompt:
             generation_config["responseMimeType"] = "application/json"
@@ -295,7 +298,17 @@ class GeminiLlmProvider(LlmProvider):
                     if isinstance(p, dict) and "text" in p
                 ]
             text = "".join(text_parts)
-            return LlmResponse(content=text, model=self.model)
+            usage = data.get("usageMetadata") or {}
+            p_tok = int(usage.get("promptTokenCount") or max(1, (len(system_prompt) + len(user_prompt)) // 4))
+            c_tok = int(usage.get("candidatesTokenCount") or max(1, len(text) // 4))
+            t_tok = int(usage.get("totalTokenCount") or (p_tok + c_tok))
+            return LlmResponse(
+                content=text,
+                model=self.model,
+                prompt_tokens=p_tok,
+                completion_tokens=c_tok,
+                total_tokens=t_tok,
+            )
 
         return _retry_with_backoff(_call, max_retries=self._max_retries)
 
