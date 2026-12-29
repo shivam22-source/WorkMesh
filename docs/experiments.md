@@ -1,8 +1,10 @@
 # Retrieval Quality & Latency Experiments (`queries_v2`)
 
-Every experiment below was executed against the 10,077-chunk live PostgreSQL 16 + `pgvector` corpus using [`data/evaluation/queries_v2.jsonl`](../data/evaluation/queries_v2.jsonl) (`60` queries: `20` exact-identifier, `20` semantic paraphrases with `<= 1` shared content word, `20` multi-source queries) via `python -m app.cli.sweep_v2`.
+> **Note:** Historical experiment log. Raw datasets, CLI scripts (`eval_v2.py`, `sweep_v2.py`), and JSON result files referenced below were removed during the ultra-lean eval cleanup.
 
-Raw JSON: [`data/evaluation/results/sweep_v2_results.json`](../data/evaluation/results/sweep_v2_results.json).
+Every experiment below was executed against the 10,077-chunk live PostgreSQL 16 + `pgvector` corpus using `queries_v2.jsonl` (`60` queries: `20` exact-identifier, `20` semantic paraphrases with `<= 1` shared content word, `20` multi-source queries) via `python -m app.cli.sweep_v2`.
+
+Raw JSON (archived/removed): `data/evaluation/results/sweep_v2_results.json`.
 
 ---
 
@@ -59,7 +61,7 @@ Raw JSON: [`data/evaluation/results/sweep_v2_results.json`](../data/evaluation/r
 
 ## Step 4 & Step 5: Neural Cross-Encoder Reranking & Graph Boost Verification (`queries_v2`)
 
-Evaluated after Step 3 defaults (`hnsw.ef_search = 200`, `enable_query_routing = True`) via `python -m app.cli.eval_v2 --include-cross-encoder`. Raw JSON: [`data/evaluation/results/reranker_v2_results.json`](../data/evaluation/results/reranker_v2_results.json).
+Evaluated after Step 3 defaults (`hnsw.ef_search = 200`, `enable_query_routing = True`) via `python -m app.cli.eval_v2 --include-cross-encoder`. Raw JSON (archived/removed): `data/evaluation/results/reranker_v2_results.json`.
 
 | Strategy | Overall R@1 | Overall R@3 | Overall R@5 [95% CI] | Overall MRR [95% CI] | Overall nDCG@10 [95% CI] | ID R@5 | Sem R@5 | Multi R@5 | p50 / p95 ms |
 |---|---:|---:|---|---|---|---|---|---|---:|

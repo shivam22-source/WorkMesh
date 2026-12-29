@@ -86,7 +86,7 @@ curl.exe -s -X POST http://localhost:8000/api/v1/search `
 | **Multi-Tenant Permission Tiers** | Low-access identities (1% corpus access) | 120 | 0 | **0.0%** | **PASS** |
 | **Header Simulation Defense** | Rejection of spoofed headers in production mode | Regression suite | 0 | **0.0%** | **PASS** |
 
-*Sources: [`data/evaluation/results/scale_benchmark_results.json`](../data/evaluation/results/scale_benchmark_results.json) and [`data/evaluation/results/ablation_v2_results.json`](../data/evaluation/results/ablation_v2_results.json).*
+*Active artifact: [`data/evaluation/results/spec_eval_v5_final.json`](../data/evaluation/results/spec_eval_v5_final.json) (33/33 passed, 0 restricted docs leaked). Older `scale_benchmark_results.json` and `ablation_v2_results.json` snapshots were removed during eval cleanup.*
 
 ---
 

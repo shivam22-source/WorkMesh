@@ -35,7 +35,7 @@ The multi-step agent executes under strict enterprise sandbox boundaries:
 
 ## 2. Multi-Hop Evaluation Benchmark
 
-Evaluated over 30 multi-hop queries (`data/evaluation/agent_multihop_queries.json`) requiring synthesis across multiple systems (Slack + GitHub, Email + GitHub) against the 10,000-chunk PostgreSQL + pgvector database (`python scripts/run_agent_eval.py`):
+Evaluated over 30 multi-hop queries requiring synthesis across multiple systems (Slack + GitHub, Email + GitHub) against the 10,000-chunk PostgreSQL + pgvector database *(historical script/dataset/JSON artifacts pruned during eval cleanup)*:
 
 | Metric | Single-Shot (`POST /api/v1/ask`) | Multi-Step Agent (`POST /api/v1/agent/ask`) | Delta / Overhead |
 |---|:---:|:---:|:---:|
@@ -46,8 +46,7 @@ Evaluated over 30 multi-hop queries (`data/evaluation/agent_multihop_queries.jso
 | **P95 Latency** | 241.08 ms | 546.20 ms | 2.27x |
 | **Mean Tokens Used** | **248.3 tokens** | **1,920.2 tokens** | **7.73x** |
 
-- **Provider Used**: `mock` (`mock-grounded-v1`), recorded in [`data/evaluation/results/agent_eval_results.json`](../data/evaluation/results/agent_eval_results.json) on 2026-11-14.
-- **Evaluation Dataset**: [`data/evaluation/agent_multihop_queries.json`](../data/evaluation/agent_multihop_queries.json).
+- **Provider Used**: `mock` (`mock-grounded-v1`), recorded on 2026-11-14 (raw JSON artifact removed during eval cleanup).
 
 ### Production Recommendation
 On this enterprise corpus, single-shot hybrid retrieval with query-routed RRF already surfaces the relevant multi-source candidates in step 1. The multi-step agent executes an average of 2.73 tool steps, consuming **7.73x more tokens** and **2.03x higher latency** without lifting gold citation coverage (+0.00 pp).

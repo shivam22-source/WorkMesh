@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/shivam22-source/WorkMesh/actions/workflows/ci.yml)
 
-**Demo videos:** [Full demo (1m 53s)](docs/assets/workmesh-demo.mp4) · [21s vertical demo (9:16)](brag-output/brag.mp4)
+**Demo video:** [Full demo (1m 53s)](docs/assets/workmesh-demo.mp4)
 
 [![WorkMesh ACL Demo](docs/assets/acl.gif)](docs/assets/workmesh-demo.mp4)
 

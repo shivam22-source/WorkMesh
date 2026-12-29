@@ -24,7 +24,6 @@ import psycopg
 from dotenv import load_dotenv
 
 from app.chunking.models import CanonicalChunk
-from app.cli.ingest_docs import chunk_markdown_file
 from app.common.config import get_settings
 from app.connectors.common.models import AclReference, PrincipalType
 from app.embeddings.factory import get_embedding_provider

@@ -2,15 +2,15 @@
 
 This document details the evaluation methodology, benchmarks, ablation studies, and performance investigations across the WorkMesh retrieval pipeline.
 
-*All figures in this document were empirically measured by executing benchmarks against the live PostgreSQL 16 + pgvector database. Every metric is backed by a JSON artifact in [`data/evaluation/results/`](../data/evaluation/results/).*
+*Historical figures below are preserved as design-decision context. Raw `queries_v2` / `pooled_90` / `sweep_v2` / `reranker_v2` / `scale_benchmark` JSONs and scripts were removed during the ultra-lean eval cleanup; the active evaluation suite lives in [`data/evaluation/docs_eval/`](../data/evaluation/docs_eval/), [`scripts/eval_spec_27.py`](../scripts/eval_spec_27.py) ([`spec_eval_v5_final.json`](../data/evaluation/results/spec_eval_v5_final.json)), and [`rag-python/app/cli/benchmark.py`](../rag-python/app/cli/benchmark.py) ([`benchmark_queries.json`](../data/evaluation/benchmark_queries.json)).*
 
 ---
 
 ## 1. Headline Retrieval Evaluation: Pooled 90-Query Benchmark
 
-The primary retrieval headline is evaluated across **90 test queries** (`data/evaluation/queries_pooled_90.jsonl`), pooling the 60 development queries (`queries_v2.jsonl`) and 30 held-out queries (`queries_heldout_30.jsonl`). Both sets maintain a balanced 1:1:1 distribution across three query archetypes:
+The primary historical retrieval headline was evaluated across **90 test queries** (`queries_pooled_90.jsonl`, pruned), pooling 60 development queries (`queries_v2.jsonl`) and 30 held-out queries (`queries_heldout_30.jsonl`). Both sets maintained a balanced 1:1:1 distribution across three query archetypes:
 1. **Exact Identifier**: Technical IDs, Jira tickets (`DC-8692`), commit SHAs, and specific error codes.
-2. **Semantic Paraphrases**: Natural language questions with strict lexical hygiene ($\le 1$ content word overlap with target gold chunks, verified via [`scripts/check_overlap.py`](../scripts/check_overlap.py)).
+2. **Semantic Paraphrases**: Natural language questions with strict lexical hygiene (≤ 1 content word overlap with target gold chunks).
 3. **Multi-Source Synthesis**: Inquiries connecting documentation, commits, and discussions across GitHub, Slack, and Email.
 
 ### Overall Pooled Results (90 Queries, 2,000 Bootstrap Resamples)
@@ -23,7 +23,7 @@ The primary retrieval headline is evaluated across **90 test queries** (`data/ev
 | **Hybrid RRF (Tuned Default: `ef=200`, routing on)** | **52.5%** | **76.1% [67.8%, 83.9%]** | **0.7800 [0.6933, 0.8578]** | **0.7515 [0.6673, 0.8287]** | **174.8 / 203.9** |
 | **Hybrid + Graph *(Experimental)*** | 52.5% | 76.1% [67.8%, 83.9%] | 0.7816 [0.6949, 0.8610] | 0.7538 [0.6705, 0.8308] | 199.1 / 246.6 |
 
-*Source: [`data/evaluation/results/pooled_90_results.json`](../data/evaluation/results/pooled_90_results.json)*
+*Historical artifact removed during eval cleanup (`pooled_90_results.json`).*
 
 ### Breakdown by Category (90 Queries: 30 ID, 30 Semantic, 30 Multi-Source)
 
@@ -51,7 +51,7 @@ To verify that parameter tuning (`hnsw.ef_search=200`, query-routing weights) wa
 | **Hybrid RRF (Default)** | **52.1%** | **74.2% [62.5%, 84.2%]** | **0.7450 [0.6283, 0.8500]** | **0.7306 [0.6251, 0.8320]** | **100.0%** | **50.0%** | **72.5%** | **177.7 / 204.0** |
 | **Hybrid + Graph** | 52.1% | 68.3% [57.1%, 78.8%] | 0.7528 [0.6361, 0.8556] | 0.7071 [0.6057, 0.8107] | 85.0% | 45.0% | 75.0% | 1756.0 / 3899.8 |
 
-*Source: [`data/evaluation/results/ablation_v2_results.json`](../data/evaluation/results/ablation_v2_results.json)*
+*Historical artifact removed during eval cleanup (`ablation_v2_results.json`).*
 
 ### Held-Out Split (30 Queries, Unseen During Tuning)
 
@@ -63,7 +63,7 @@ To verify that parameter tuning (`hnsw.ef_search=200`, query-routing weights) wa
 | **Hybrid RRF (Default)** | **53.3%** | **80.0% [66.7%, 91.7%]** | **0.8500 [0.7167, 0.9667]** | **0.7933 [0.6614, 0.9069]** | **90.0%** | **80.0%** | **70.0%** | **171.1 / 206.2** |
 | **Hybrid + Graph** | 51.7% | 71.7% [58.3%, 83.3%] | 0.8333 [0.7000, 0.9500] | 0.7713 [0.6379, 0.8908] | 65.0% | 80.0% | 70.0% | 3041.1 / 4275.5 |
 
-*Source: [`data/evaluation/results/heldout_v2_results.json`](../data/evaluation/results/heldout_v2_results.json)*
+*Historical artifact removed during eval cleanup (`heldout_v2_results.json`).*
 
 Across the unseen 30-query held-out split, tuned default Hybrid RRF achieved **80.0% Recall@5 [66.7%, 91.7%]** and **0.7933 nDCG@10**, compared to 74.2% Recall@5 [62.5%, 84.2%] on the dev set, showing no strong evidence of overfitting (held-out CI overlaps dev).
 
@@ -125,7 +125,7 @@ Because graph reranking degrades exact-identifier recall and adds latency withou
 
 ## 5. Security & Denied-Identity Scenarios
 
-In addition to standard retrieval, [`queries_v2.jsonl`](../data/evaluation/queries_v2.jsonl) evaluates 20 targeted security and topology queries:
+In addition to standard retrieval, the historical `queries_v2.jsonl` run evaluated 20 targeted security and topology queries:
 
 - **Denied-Identity Invariant (12 Queries)**: Issued by unauthorized identities (e.g. `employee_04` querying restricted executive payroll records). Across all 5 retrieval strategies (Lexical AND, Lexical OR, Vector, Hybrid RRF, Hybrid+Graph), **0 unauthorized chunks were returned (0 leaks / 12 queries = 0.0% leak rate)**.
 - **Link-Only Scenarios (8 Queries)**: Complex multi-entity traversals (e.g., Slack messages citing Jira issues across teams). Hybrid RRF achieved **87.5% Recall@1**, **100.0% Recall@5**, **0.9062 MRR**, and **0.9288 nDCG@10**.
@@ -147,4 +147,4 @@ In addition to standard retrieval, [`queries_v2.jsonl`](../data/evaluation/queri
 
 > **Target Note**: In early hash-mock benchmarks (52 ms/query), the adversarial security-throughput target was `< 100 ms`. When real local CPU neural embedding inference (`sentence-transformers/all-MiniLM-L6-v2`) replaced hash mocks, the target was adjusted to `< 250 ms` to reflect actual local CPU neural network compute costs.
 
-*Sources: [`data/evaluation/results/scale_benchmark_results.json`](../data/evaluation/results/scale_benchmark_results.json) and [`data/evaluation/results/ablation_results.json`](../data/evaluation/results/ablation_results.json).*
+*Historical artifacts removed during eval cleanup (`scale_benchmark_results.json`, `ablation_results.json`).*

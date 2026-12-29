@@ -5,6 +5,7 @@ Provides search, grounded Q&A, and administrative endpoints in a unified FastAPI
 
 import logging
 import time
+from collections import defaultdict, deque
 from typing import Annotated, Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -307,8 +308,6 @@ def search(
     finally:
         search_concurrency_limiter.release()
 
-
-from collections import defaultdict, deque
 
 _RATE_LIMIT_MAX_PER_MIN = 120
 _rate_buckets: Dict[str, deque] = defaultdict(deque)

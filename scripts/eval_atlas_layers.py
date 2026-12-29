@@ -135,7 +135,7 @@ def main() -> None:
 
     executed = sum(1 for r in results if r["passed"] is not None)
     passed_cnt = sum(1 for r in results if r["passed"] is True)
-    print(f"\n=== ATLAS LAYERED SUMMARY ===")
+    print("\n=== ATLAS LAYERED SUMMARY ===")
     print(f"Pass Rate:              {passed_cnt}/{executed} executed ({round(passed_cnt/max(1,executed)*100,1)}%) | Not run: {not_run}")
     print(f"Restricted Docs Leaked: {leaks} (Target: 0)")
 
