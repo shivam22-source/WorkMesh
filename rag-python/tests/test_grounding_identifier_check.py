@@ -62,6 +62,6 @@ def test_greeting_returns_conversational_reply_without_calling_llm():
     )
 
     assert resp.status == "ANSWERED"
-    assert "cite the sources" in resp.answer
+    assert "cite every source" in resp.answer
     retriever.search.assert_not_called()
     llm.generate.assert_not_called()

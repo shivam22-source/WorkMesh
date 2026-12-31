@@ -463,14 +463,19 @@ class TestSqlParameterOrdering:
         params.append(source_types)  # source_types filter
         params.append(limit)  # LIMIT
 
-        # Expected: [query, query, user_id, [groups], source_types, limit]
+        # build_acl_where_clause emits 3 equality-keyed EXISTS checks (SOURCE_RECORD, DOCUMENT, CHUNK),
+        # so acl_params repeats [user_id, group_ids] three times in order.
         assert params == [
-            "test query",       # plainto_tsquery (WHERE clause)
-            "test query",       # ts_rank_cd (SELECT)
-            "employee_42",      # USER principal_id
-            ["group_eng", "group_backend"],  # GROUP principal_ids
-            ["GITHUB"],         # source_type filter
-            5,                  # LIMIT
+            "test query",                    # plainto_tsquery / ts_rank_cd
+            "test query",
+            "employee_42",                   # SOURCE_RECORD USER
+            ["group_eng", "group_backend"],  # SOURCE_RECORD GROUP
+            "employee_42",                   # DOCUMENT USER
+            ["group_eng", "group_backend"],  # DOCUMENT GROUP
+            "employee_42",                   # CHUNK USER
+            ["group_eng", "group_backend"],  # CHUNK GROUP
+            ["GITHUB"],                      # source_type filter
+            5,                               # LIMIT
         ]
 
     def test_vector_sql_param_order_with_user_group_source_filter(self):
@@ -493,13 +498,13 @@ class TestSqlParameterOrdering:
         params.append(query_emb)  # ORDER BY clause
         params.append(limit)
 
-        assert len(params) == 6
-        assert params[0] is query_emb       # SELECT score
-        assert params[1] == "employee_42"    # USER
-        assert params[2] == ["group_eng"]    # GROUP
-        assert params[3] == ["SLACK"]        # source_types
-        assert params[4] is query_emb        # ORDER BY
-        assert params[5] == 10               # LIMIT
+        # build_acl_where_clause repeats [user_id, group_ids] 3x (SOURCE_RECORD, DOCUMENT, CHUNK)
+        assert len(params) == 10
+        assert params[0] is query_emb        # SELECT score
+        assert params[1:7] == ["employee_42", ["group_eng"]] * 3
+        assert params[7] == ["SLACK"]        # source_types
+        assert params[8] is query_emb        # ORDER BY
+        assert params[9] == 10               # LIMIT
 
     def test_sql_clause_resource_joins_cover_all_three_types(self):
         clause, _ = build_acl_where_clause(user_id="u", group_ids=["g"])
@@ -534,8 +539,8 @@ class TestSqlParameterOrdering:
         # No source_types
         params.append(limit)
 
-        # Expected: [query, query, user_id, limit]
-        assert params == ["test", "test", "alice", 10]
+        # build_acl_where_clause repeats [user_id] 3x (SOURCE_RECORD, DOCUMENT, CHUNK)
+        assert params == ["test", "test", "alice", "alice", "alice", 10]
 
 
 # ============================================================================

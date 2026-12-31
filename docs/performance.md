@@ -180,12 +180,16 @@ Execution Time: 223.456 ms
 
 ---
 
-## 4. Dec 2026 Pipeline Additions & Overhead Notes
+## 4. Reconciling `ef_search`, Lexical `844 ms`, and Hybrid `~175 ms`
 
-The captured `EXPLAIN (ANALYZE, BUFFERS)` plans above reflect PostgreSQL 16 + `pgvector` under `hnsw.ef_search = 100`. Recent additions preserve the same SQL pushdown plan shape with negligible in-process overhead:
-
-- **`SqlAclMiddleware` (`app/security/acl.py`):** Reuses `build_acl_where_clause()` in Python before invoking each agent tool. Adds zero extra SQL round-trips or joins beyond the existing correlated semi-join.
-- **`query_enhancer.py` (`app/retrieval/query_enhancer.py`):** Performs deterministic regex/date-window resolution (`last 24 hours`, `last week`, `this month`, `this quarter`), multi-part splitting, follow-up rewriting, and superseded-doc checks entirely in memory (no extra DB or LLM call).
-- **`mask_secrets()` (`app/security/masking.py`):** Runs compiled regex redaction in-memory on answers, snippets, and log messages.
-- **Change-only ingestion (`ingest_spec.py`):** Computes SHA-256 fingerprints over content, metadata, and sorted ACLs so unchanged documents skip re-embedding and database writes.
-- **Latency context:** Local retrieval (`~100 ms` HNSW vector stage, `~175–204 ms` tuned hybrid p50/p95, `~223 ms` low-access fallback) should be distinguished from end-to-end live Gemini Q&A latency (`3,131.9 ms` median in `spec_eval_v5_final.json`), where external LLM synthesis dominates. Re-run `scripts/explain.py` after any `hnsw.ef_search` or schema changes to capture fresh plans.
+- **`ef_search=100` vs `200`:** Runtime config default in `rag-python/app/common/config.py:124` is **`hnsw_ef_search = 200`**. The captured `EXPLAIN (ANALYZE, BUFFERS)` plans above were taken with `scripts/explain.py:165`, which hardcoded **`SET LOCAL hnsw.ef_search = 100;`**. Fresh plans were not re-captured here because Docker/PostgreSQL was stopped during this session.
+- **Why the captured lexical plan shows `844 ms` while the hybrid p50 benchmark was `~175 ms`:**
+  - The captured lexical `EXPLAIN` query (`'payment' & 'card' & 'verif'`) matched **2,000 chunks** in the synthetic corpus. Under the *older* single-`OR` ACL semi-join shown above, PostgreSQL executed **`7,495,000` nested-loop join filter evaluations** (`842 ms`).
+  - The historical `~175 ms` hybrid p50 figure was measured across a 90-query benchmark where most strict-AND queries matched only a handful of chunks (executing in `< 5 ms`).
+  - Since then, `build_acl_where_clause()` (`rag-python/app/security/acl.py`) was refactored into **3 separate equality-keyed `EXISTS` checks** (`SOURCE_RECORD`, `DOCUMENT`, `CHUNK`) to hit `idx_acl_read_lookup` instead of a single `OR` join filter. Re-run `scripts/explain.py` with PostgreSQL running to measure the updated plan.
+- **Dec 2026 in-process additions:**
+  - **`SqlAclMiddleware` (`app/security/acl.py`):** Reuses `build_acl_where_clause()` before invoking each agent tool (zero extra SQL round-trips).
+  - **`query_enhancer.py`:** Deterministic in-memory date-window, multi-part splitting, follow-up rewriting, and superseded-doc checks.
+  - **`mask_secrets()` (`app/security/masking.py`):** Regex redaction on final answers, citation snippets, and logs (not yet applied pre-LLM).
+  - **`ingest_spec.py`:** SHA-256 fingerprinting over content, metadata, and sorted ACLs for change-only re-indexing.
+- **Latency context:** Local retrieval (`~100 ms` HNSW vector stage, `~175–204 ms` historical hybrid p50/p95, `~223 ms` low-access fallback) should be distinguished from live Gemini E2E latency (`3,131.9 ms` median in `spec_eval_v5_final.json`), where external LLM synthesis dominates.

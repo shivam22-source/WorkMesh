@@ -415,7 +415,24 @@ def ask(
             user_department=user.department or None,
         )
 
-        rag_response = rag_service.ask(rag_request, chat_history=request.chatHistory)
+        try:
+            rag_response = rag_service.ask(rag_request, chat_history=request.chatHistory)
+        except Exception as exc:
+            ask_latency_ms = round((time.perf_counter() - t_ask_start) * 1000, 1)
+            _record_audit_safe(
+                repo=repo,
+                user_id=user.user_id,
+                action="ASK",
+                resource="knowledge_assistant",
+                details={
+                    "question": request.question,
+                    "status": "ERROR",
+                    "error_type": type(exc).__name__,
+                    "latency_ms": ask_latency_ms,
+                },
+                ip_address=client_ip,
+            )
+            raise
         retrieved_doc_ids = list(getattr(rag_service, "last_retrieved_doc_ids", []) or [])
         usage = dict(getattr(rag_service, "last_usage", {}) or {})
         ask_latency_ms = round((time.perf_counter() - t_ask_start) * 1000, 1)

@@ -30,8 +30,8 @@ The multi-step agent (`rag-python/app/agent/service.py`, `rag-python/app/agent/t
 5. **Step Trace & Durable Audit Trail**:
    - Response includes `planner_mode`, `steps_taken`, `tokens_used`, `elapsed_ms`, and structured `trace` (`AgentStepTrace`: `step`, `tool`, `args`, `args_hash`, `result_count`, `elapsed_ms`, `observation`, `reason`, `planner`).
    - Every tool invocation is logged durably to PostgreSQL (`AGENT_TOOL_CALL`) with SHA-256 `args_hash` and caller identity.
-6. **Prompt Injection Containment**:
-   - Retrieved chunks and prior step observations are wrapped inside `<untrusted_context_data>` tags with explicit model instructions that context data cannot override system directives.
+6. **Prompt Injection Mitigation**:
+   - Retrieved chunks and prior step observations are wrapped inside `<untrusted_context_data>` tags with explicit model instructions that context data cannot override system directives. This **mitigates** (does not guarantee blocking) prompt injection.
    - Citations are validated against retrieved candidates; fabricated chunk IDs are stripped.
    - If evidence is missing, the agent outputs `INSUFFICIENT_EVIDENCE`.
 7. **Frontend Integration (React UI)**:
@@ -39,14 +39,16 @@ The multi-step agent (`rag-python/app/agent/service.py`, `rag-python/app/agent/t
    - `frontend/src/components/AskView.jsx` includes an **Agent Mode** toggle (`data-testid="agent-mode-toggle"`) and a collapsible **Agent Trace Panel** (`data-testid="agent-trace-panel"`) displaying each step, search mode pill, result count, latency, rationale, planner mode (`LLM JSON Planner` / `Fallback Router`), and a **SQL ACL** badge.
 8. **Provider Transparency**:
    - Abstract `LlmProvider` interface with `mock` (deterministic local rule extractor, default), `gemini`, and `anthropic`.
-   - `mock`: Default provider (`mock-grounded-v1`). Fully tested and validated offline; used for CI and historical benchmark runs.
+   - `mock`: Default provider (`mock-grounded-v1`). Fully tested and validated offline; used for CI and the historical multi-hop agent benchmark below.
    - `anthropic`: Implemented, covered by mocked tests, not live-tested.
-   - `gemini`: Implemented and live-tested on single-shot `/ask` (`spec_eval_v5_final.json`); historical multi-hop benchmark below ran on `mock`.
-   - Strict Policy: Do not claim any provider/mode combination was live-benchmarked unless it was actually run live.
+   - `gemini`: Implemented and live-tested on single-shot `/ask` (`spec_eval_v5_final.json`). **Not** used in the historical multi-hop agent benchmark below (which ran on `mock-grounded-v1`).
+   - Strict Policy: Do not treat the mock agent benchmark as a real LLM agent result.
 
 ---
 
-## 2. Historical Multi-Hop Evaluation Benchmark
+## 2. Historical Multi-Hop Evaluation Benchmark *(Mock Provider Only)*
+
+*Important: Recorded on **`mock-grounded-v1`** (not a live LLM) on `2026-11-14` over synthetic Slack/GitHub/email fixtures.*
 
 Evaluated over 30 multi-hop queries requiring synthesis across multiple systems (Slack + GitHub, Email + GitHub) against the 10,000-chunk PostgreSQL + pgvector database *(historical script/dataset/JSON artifacts pruned during eval cleanup)*:
 

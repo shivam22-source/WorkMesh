@@ -82,7 +82,11 @@ class MockRagService:
         )
         self.last_ask_request: Optional[RagAskRequest] = None
 
-    def ask(self, request: RagAskRequest) -> RagAskResponse:
+    def ask(
+        self,
+        request: RagAskRequest,
+        chat_history: Optional[List[Dict[str, str]]] = None,
+    ) -> RagAskResponse:
         self.last_ask_request = request
         return self.response
 
@@ -203,7 +207,7 @@ def test_ask_ignores_spoofed_identity_in_body(client, mock_rag_service):
     captured = mock_rag_service.last_ask_request
     assert captured is not None
     assert captured.user_id == "employee_42"
-    assert set(captured.group_ids) == {"group_engineering", "group_backend"}
+    assert set(captured.group_ids) == {"all", "eng", "group_engineering", "group_backend", "group_all_staff"}
 
 
 def test_ask_blank_question_returns_bad_request(client):
@@ -386,7 +390,7 @@ def test_ready_reports_503_when_database_is_unavailable(mock_repo):
 def test_ask_when_rag_service_unavailable_returns_503(mock_repo, mock_retriever):
     """Database failure during /ask returns 503."""
     class FailingRagService:
-        def ask(self, request):
+        def ask(self, request, chat_history=None):
             raise DatabaseUnavailableError("PostgreSQL connection refused")
 
     app = create_app()
@@ -410,7 +414,7 @@ def test_ask_when_rag_service_unavailable_returns_503(mock_repo, mock_retriever)
 def test_ask_when_internal_error_returns_500(mock_repo, mock_retriever):
     """Unhandled exception during /ask returns 500."""
     class CrashingRagService:
-        def ask(self, request):
+        def ask(self, request, chat_history=None):
             raise RuntimeError("Unexpected pipeline crash")
 
     app = create_app()
@@ -433,7 +437,7 @@ def test_ask_when_internal_error_returns_500(mock_repo, mock_retriever):
 def test_ask_audit_remains_recorded_when_rag_client_throws_exception(mock_repo, mock_retriever):
     """Audit event remains logged even when RAG processing throws an exception."""
     class FailingRagService:
-        def ask(self, request):
+        def ask(self, request, chat_history=None):
             raise RuntimeError("RAG processing failed")
 
     app = create_app()

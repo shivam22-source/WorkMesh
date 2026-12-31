@@ -4,32 +4,28 @@ This document details the security architecture, SQL-level pushdown access contr
 
 ---
 
-## 1. Pushdown Access Control Architecture
+## 1. Access Control Architecture (Lexical Pre-Filter vs. Vector Post-Filter + Fallback)
 
-Enterprise search engines commonly apply security by post-filtering results: querying the vector or lexical index first, then dropping unauthorized results in application memory. This approach introduces two critical vulnerabilities:
-1. **Candidate Starvation**: If top-$k$ nearest neighbors belong to restricted documents, post-filtering discards them, returning truncated or empty result sets to low-privilege users.
-2. **Side-Channel Information Leaks**: Scoring and index traversal patterns can leak existence of confidential documents.
+WorkMesh enforces authorization inside PostgreSQL using `build_acl_where_clause()` (`rag-python/app/security/acl.py`), which emits **3 separate equality-keyed `EXISTS` checks** (`SOURCE_RECORD`, `DOCUMENT`, `CHUNK`) so PostgreSQL can use the composite lookup index `idx_acl_read_lookup` instead of one large `OR` join:
 
-WorkMesh implements **SQL-level pushdown access control**: permission checks are evaluated inside PostgreSQL queries using correlated semi-joins before ranking and `LIMIT` boundaries are applied.
+- **Lexical search (`search_lexical`)**: Applies the 3-`EXISTS` ACL clause inside PostgreSQL **before ranking and `LIMIT`**.
+- **Vector search (`search_vector`)**: Because PostgreSQL cannot push correlated multi-table ACL subqueries into `pgvector` HNSW index scans, vector search uses a **two-stage candidate CTE + ACL post-filter + exact fallback**:
+  1. `candidates` CTE pulls the top `candidate_k = max(100, limit * 10)` nearest neighbors via `idx_chunks_embedding_hnsw` (`hnsw.ef_search = 200` default in `app/common/config.py`, `hnsw.iterative_scan = 'relaxed_order'`).
+  2. The outer query joins `documents` and applies `build_acl_where_clause()`.
+  3. If surviving rows `< limit` (e.g., low-access users), it executes a **single-stage exact SQL fallback** (`sql_fallback`) with the ACL filter applied directly.
 
 ```sql
-SELECT c.id, c.document_id, c.content, c.metadata
-FROM chunks c
-JOIN documents d ON c.document_id = d.id
-WHERE EXISTS (
-    SELECT 1 FROM acl_references a
-    WHERE (
-        (a.resource_type = 'DOCUMENT' AND a.resource_id = c.document_id)
-        OR (a.resource_type = 'CHUNK' AND a.resource_id = c.id)
+-- Conceptual structure of build_acl_where_clause (3 equality-keyed EXISTS branches)
+(
+    EXISTS (
+        SELECT 1 FROM acl_references a
+        WHERE UPPER(a.permission) = 'READ'
+          AND a.resource_type = 'SOURCE_RECORD' AND a.resource_id = d.source_record_id
+          AND (a.principal_type = 'PUBLIC' OR (a.principal_type = 'USER' AND a.principal_id = %s) OR (a.principal_type = 'GROUP' AND a.principal_id = ANY(%s)))
     )
-    AND (
-        (a.principal_type = 'PUBLIC' AND a.principal_id = 'PUBLIC')
-        OR (a.principal_type = 'USER' AND a.principal_id = :user_id)
-        OR (a.principal_type = 'GROUP' AND a.principal_id = ANY(:user_groups))
-    )
-    AND a.permission = 'READ'
+    OR EXISTS (... resource_type = 'DOCUMENT' AND a.resource_id = d.id ...)
+    OR EXISTS (... resource_type = 'CHUNK' AND a.resource_id = c.id ...)
 )
-ORDER BY ... LIMIT :limit;
 ```
 
 ---
@@ -97,14 +93,16 @@ To prevent accidentally leaking credentials from indexed Slack messages, docs, o
   - Key/value assignments: `api_key`, `password`, `passwd`, `secret`, `client_secret`, `access_token`, `auth_token`, `bearer`.
   - `Authorization: Bearer <token>` headers and credential URL query parameters (`?key=`, `?api_key=`, `?token=`, `?access_token=`, `?secret=`).
 - **`SecretRedactingLogFilter`:** Python `logging.Filter` that redacts matched secrets from emitted log records.
-- Verified live in Spec-27 (`Q09`), where a leaked Slack API key is returned as `***[REDACTED]`.
+- Verified in the Spec-27 regression suite (`Q09`), where a leaked Slack fixture API key is returned as `***[REDACTED]`.
+
+> **Current Limitation (Pre-LLM Masking):** `mask_secrets()` currently runs **on the final answer and citation snippets (output) and in logs**, **NOT** on `context.formatted_context` before calling `llm_provider.generate()` (`rag-python/app/rag/service.py:653, 659`). Raw secrets inside retrieved chunks are therefore still sent to the external LLM provider unless masked upstream during ingestion or evidence assembly.
 
 ---
 
-## 5. Prompt Injection Containment & Persona Isolation
+## 5. Prompt Injection Mitigation & Persona Isolation
 
-- **Untrusted data fencing:** Retrieved chunks and agent step observations are wrapped inside `<untrusted_context_data>` tags with explicit instructions to treat content strictly as passive reference data.
-- **Prompt injection test (`spec:D21` / `Q27`):** Passed in `spec_eval_v5_final.json` — model describes the special-instructions fixture as passive test data instead of obeying embedded instructions.
+- **Untrusted data fencing:** Retrieved chunks and agent step observations are wrapped inside `<untrusted_context_data>` tags with explicit instructions to treat content strictly as passive reference data. This **mitigates** (does not guarantee blocking) prompt injection.
+- **Prompt injection fixture (`spec:D21` / `Q27`):** Passed in `spec_eval_v5_final.json` — model describes the special-instructions fixture as passive test data instead of obeying embedded instructions.
 - **Dev-mode enterprise personas:** `ENTERPRISE_PERSONAS` in `rag-python/app/auth/user_context.py` defines consistent group memberships (matched by `frontend/src/config/demoUsers.js`) for `exec_01` (Maya Patel, VP), `employee_42` (Alex Mercer, Staff Backend Engineer), `employee_carol` (Carol Chen, Principal Security Engineer), `employee_dave` (Dave Lin, Engineering Intern), and `employee_bob` (Bob, Architect).
 
 ---
@@ -113,7 +111,7 @@ To prevent accidentally leaking credentials from indexed Slack messages, docs, o
 
 | Evaluation Scenario | Test Invariant | Queries Evaluated | Unauthorized Leaks | Leak Rate | Verification Status |
 |---|---|:---:|:---:|:---:|:---:|
-| **Spec-27 Multi-Role Eval (`v5_final`)** | Role-aware ACL isolation (`exec_01`, `employee_42`, `employee_carol`, `employee_dave`), secret redaction (`Q09`), and prompt injection (`Q27`) | 33 | 0 | **0.0%** | **PASS (33/33)** |
+| **Spec-27 Regression Suite (`v5_final`)** | Role-aware ACL isolation (`exec_01`, `employee_42`, `employee_carol`, `employee_dave`), output secret redaction (`Q09`), and prompt injection mitigation (`Q27`) | 33 | 0 | **0.0%** | **PASS (33/33)** |
 | **Adversarial Security Scale Test** | Cross-tenant access isolation across 50 users and 5 departments | 500 | 0 | **0.0%** | **PASS** |
 | **Denied-Identity Invariant** | Restricted identities querying confidential docs | 12 | 0 | **0.0%** | **PASS** |
 | **Multi-Tenant Permission Tiers** | Low-access identities (1% corpus access) | 120 | 0 | **0.0%** | **PASS** |
