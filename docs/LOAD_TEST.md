@@ -65,3 +65,11 @@ WorkMesh addresses this using pgvector's `hnsw.iterative_scan = 'relaxed_order'`
 
 - **Starvation Elimination**: For 1% access users, average returned results restored from 4.63 to 5.00/5, lifting Recall@5 from 80.7% to 90.7%.
 - **Zero Leakage**: Zero unauthorized chunks returned across all 120 queries.
+
+---
+
+## 4. Recent End-to-End Latency & Guardrail Notes (Dec 2026)
+
+- **Live Gemini E2E latency (`spec_eval_v5_final.json`, 2026-12-28):** Across 33 multi-role checks against the full PostgreSQL corpus, median end-to-end latency (retrieval + query enhancement + secret masking + Gemini synthesis) was **3,131.9 ms** (min **973.6 ms**, max **13,030.4 ms**). External LLM API generation accounts for the vast majority of this time compared to local search (`~175–204 ms`).
+- **Agent endpoint budgets (`POST /api/v1/agent/ask`):** Enforces `max_steps` (capped at `5`), `token_budget` (default `4096`), and `wall_time_budget_seconds` (default `30.0s`, max `60.0s`).
+- **Pending re-benchmark:** The Locust load test table in Section 2 reflects the `2026-11-05` `ef_search=100` run prior to `SqlAclMiddleware`, `mask_secrets()`, and `query_enhancer.py`; re-run `rag-python/loadtest/locustfile.py` against the current stack before quoting updated peak req/s capacity.

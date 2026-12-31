@@ -161,4 +161,68 @@ describe("WorkMesh Frontend UI States & Formatting", () => {
     fireEvent.click(chip2Buttons[0]);
     expect(await screen.findByRole("button", { name: "Close preview" })).toBeInTheDocument();
   });
+
+  it("5. toggles Agent Mode to call /api/v1/agent/ask and renders Step Trace panel", async () => {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        question: "What changed for DC-8692?",
+        answer: "DC-8692 added HTTP 400 validation [1].",
+        citations: [
+          {
+            source_type: "GITHUB",
+            title: "PR #123: Defensive checks for DC-8692",
+            url: "https://github.com/company/payment-service/pull/123",
+            snippet: "Fixes DC-8692 with HTTP 400.",
+          },
+        ],
+        status: "ANSWERED",
+        confidence: "MEDIUM",
+        steps_taken: 2,
+        planner_mode: "llm_json",
+        trace: [
+          {
+            step: 1,
+            tool: "rag_search",
+            args: { query: "DC-8692", mode: "lexical", limit: 5 },
+            args_hash: "abc123",
+            result_count: 2,
+            elapsed_ms: 14.2,
+            reason: "Exact ticket lookup",
+          },
+          {
+            step: 2,
+            tool: "get_related",
+            args: { entity_id: "ticket:DC-8692" },
+            args_hash: "def456",
+            result_count: 1,
+            elapsed_ms: 5.1,
+            reason: "Follow ticket relationship graph",
+          },
+        ],
+      }),
+    });
+
+    render(<App />);
+
+    const toggle = screen.getByTestId("agent-mode-toggle");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+    const input = screen.getByLabelText("Ask question");
+    fireEvent.change(input, { target: { value: "What changed for DC-8692?" } });
+    fireEvent.submit(input.closest("form"));
+
+    const tracePanel = await screen.findByTestId("agent-trace-panel");
+    expect(tracePanel).toBeInTheDocument();
+    expect(tracePanel).toHaveTextContent("LLM JSON Planner");
+    expect(tracePanel).toHaveTextContent("SQL ACL");
+    expect(tracePanel).toHaveTextContent("rag_search");
+    expect(tracePanel).toHaveTextContent("lexical");
+    expect(tracePanel).toHaveTextContent("get_related");
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/agent/ask"),
+      expect.objectContaining({ method: "POST" })
+    );
+  });
 });

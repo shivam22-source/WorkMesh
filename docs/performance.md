@@ -177,3 +177,15 @@ Planning:
 Planning Time: 0.353 ms
 Execution Time: 223.456 ms
 ```
+
+---
+
+## 4. Dec 2026 Pipeline Additions & Overhead Notes
+
+The captured `EXPLAIN (ANALYZE, BUFFERS)` plans above reflect PostgreSQL 16 + `pgvector` under `hnsw.ef_search = 100`. Recent additions preserve the same SQL pushdown plan shape with negligible in-process overhead:
+
+- **`SqlAclMiddleware` (`app/security/acl.py`):** Reuses `build_acl_where_clause()` in Python before invoking each agent tool. Adds zero extra SQL round-trips or joins beyond the existing correlated semi-join.
+- **`query_enhancer.py` (`app/retrieval/query_enhancer.py`):** Performs deterministic regex/date-window resolution (`last 24 hours`, `last week`, `this month`, `this quarter`), multi-part splitting, follow-up rewriting, and superseded-doc checks entirely in memory (no extra DB or LLM call).
+- **`mask_secrets()` (`app/security/masking.py`):** Runs compiled regex redaction in-memory on answers, snippets, and log messages.
+- **Change-only ingestion (`ingest_spec.py`):** Computes SHA-256 fingerprints over content, metadata, and sorted ACLs so unchanged documents skip re-embedding and database writes.
+- **Latency context:** Local retrieval (`~100 ms` HNSW vector stage, `~175–204 ms` tuned hybrid p50/p95, `~223 ms` low-access fallback) should be distinguished from end-to-end live Gemini Q&A latency (`3,131.9 ms` median in `spec_eval_v5_final.json`), where external LLM synthesis dominates. Re-run `scripts/explain.py` after any `hnsw.ef_search` or schema changes to capture fresh plans.

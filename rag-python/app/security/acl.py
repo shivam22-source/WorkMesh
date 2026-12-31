@@ -6,9 +6,17 @@ Implements the retrieval-level ACL filtering invariant:
 - Supported principals: PUBLIC, USER, GROUP.
 """
 
-from typing import Any, Iterable, List, Optional, Set, Tuple
+import logging
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple, TypeVar
 
 from app.connectors.common.models import AclReference
+
+logger = logging.getLogger(__name__)
+_T = TypeVar("_T")
+
+
+class AclAccessDeniedError(PermissionError):
+    """Raised when an agent tool call lacks valid caller identity or attempts scope override."""
 
 
 def has_read_permission(
@@ -114,3 +122,86 @@ def build_acl_where_clause(
     )"""
 
     return clause, p_src + p_doc + p_chk
+
+
+class SqlAclMiddleware:
+    """Fail-closed SQL ACL middleware gating every agent tool invocation.
+
+    Guarantees:
+    - Denies execution when caller identity (user_id) is missing or blank.
+    - Blocks any attempt to override user_id/group_ids via tool arguments.
+    - Builds a parameterized SQL ACL WHERE scope via build_acl_where_clause before
+      invoking any data-fetching tool, ensuring caller identity is always propagated.
+    """
+
+    def __init__(
+        self,
+        user_id: Optional[str],
+        group_ids: Optional[Iterable[str]] = None,
+    ):
+        self.user_id: str = str(user_id).strip() if user_id is not None else ""
+        self.group_ids: Tuple[str, ...] = tuple(
+            str(g).strip() for g in (group_ids or []) if str(g).strip()
+        )
+        self.last_check: Optional[Dict[str, Any]] = None
+
+    def authorize(self) -> Tuple[str, List[str]]:
+        """Validate caller identity fail-closed and return normalized (user_id, group_ids)."""
+        if not self.user_id:
+            logger.warning("sql_acl_middleware_denied reason=missing_user_id")
+            raise AclAccessDeniedError(
+                "ACL middleware denied access: authenticated user_id is required."
+            )
+        return self.user_id, list(self.group_ids)
+
+    def build_sql_scope(
+        self,
+        doc_alias: str = "d",
+        chunk_alias: str = "c",
+        acl_alias: str = "a",
+    ) -> Tuple[str, List[Any]]:
+        """Build the parameterized SQL ACL WHERE clause for the authenticated caller."""
+        uid, gids = self.authorize()
+        return build_acl_where_clause(
+            user_id=uid,
+            group_ids=gids,
+            doc_alias=doc_alias,
+            chunk_alias=chunk_alias,
+            acl_alias=acl_alias,
+        )
+
+    def execute(
+        self,
+        tool_name: str,
+        fn: Callable[..., _T],
+        **kwargs: Any,
+    ) -> _T:
+        """Gate a read-only tool call with fail-closed identity and SQL ACL scope enforcement."""
+        uid, gids = self.authorize()
+
+        if "user_id" in kwargs or "group_ids" in kwargs:
+            logger.warning(
+                "sql_acl_middleware_blocked_override tool=%s user_id=%s",
+                tool_name,
+                uid,
+            )
+            raise AclAccessDeniedError(
+                f"ACL middleware blocked identity override attempt on tool '{tool_name}'."
+            )
+
+        acl_clause, acl_params = self.build_sql_scope()
+        self.last_check = {
+            "tool": tool_name,
+            "user_id": uid,
+            "group_count": len(gids),
+            "param_count": len(acl_params),
+            "has_sql_clause": bool(acl_clause.strip()),
+        }
+        logger.debug(
+            "sql_acl_middleware_authorized tool=%s user_id=%s groups=%d sql_params=%d",
+            tool_name,
+            uid,
+            len(gids),
+            len(acl_params),
+        )
+        return fn(user_id=uid, group_ids=gids, **kwargs)

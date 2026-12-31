@@ -6,7 +6,7 @@ import { SearchView } from "./components/SearchView";
 import { Sidebar } from "./components/Sidebar";
 import { SourcesDrawer } from "./components/SourcesDrawer";
 import { DEMO_USERS } from "./config/demoUsers";
-import { askWorkMesh, searchWorkMesh, submitFeedback } from "./services/api";
+import { askAgentWorkMesh, askWorkMesh, searchWorkMesh, submitFeedback } from "./services/api";
 import { isGreetingQuery } from "./utils/greeting";
 
 const INITIAL_SEARCH_STATE = {
@@ -45,6 +45,7 @@ export default function App() {
   // Per-user chat sessions: { [userId]: [{ id, title, turns }] }
   const [askInput, setAskInput] = useState("");
   const [askSourceFilters, setAskSourceFilters] = useState([]);
+  const [agentMode, setAgentMode] = useState(false);
   const [sessionsByUser, setSessionsByUser] = useState({});
   const [activeSessionIdByUser, setActiveSessionIdByUser] = useState({});
   const [focusedTurnId, setFocusedTurnId] = useState(null);
@@ -151,33 +152,60 @@ export default function App() {
     }
 
     try {
-      const { data, latencyMs } = await askWorkMesh({
-        question,
-        userId: overrideUserId,
-        sourceTypes: askSourceFilters,
-        chatHistory,
-      });
+      const { data, latencyMs } = agentMode
+        ? await askAgentWorkMesh({
+            question,
+            userId: overrideUserId,
+            sourceTypes: askSourceFilters,
+          })
+        : await askWorkMesh({
+            question,
+            userId: overrideUserId,
+            sourceTypes: askSourceFilters,
+            chatHistory,
+          });
 
       const status = String(data.status || "").toUpperCase();
-      if (status === "ANSWERED") {
+      const trace = Array.isArray(data.trace) ? data.trace : [];
+      const plannerMode = data.planner_mode || data.plannerMode || "";
+      const stepsTaken = data.steps_taken ?? data.stepsTaken ?? trace.length;
+      const tokensUsed = data.tokens_used ?? data.tokensUsed ?? null;
+      const citations = Array.isArray(data.citations)
+        ? data.citations.map((c) => ({
+            ...c,
+            sourceType: c.sourceType || c.source_type,
+            documentId: c.documentId || c.document_id,
+            chunkId: c.chunkId || c.chunk_id,
+          }))
+        : [];
+
+      if (status === "ANSWERED" || (status === "BUDGET_EXCEEDED" && citations.length > 0)) {
         updateTurnInSession(overrideUserId, sessionId, turnId, {
           phase: "answered",
           question: data.question || question,
           answer: data.answer || "",
-          citations: Array.isArray(data.citations) ? data.citations : [],
+          citations,
           warnings: Array.isArray(data.warnings) ? data.warnings : [],
           retrievedDocIds: Array.isArray(data.retrievedDocIds) ? data.retrievedDocIds : [],
-          usage: data.usage || null,
+          usage: data.usage || (tokensUsed != null ? { total_tokens: tokensUsed } : null),
           feedback: null,
           confidence: data.confidence || "",
+          trace,
+          plannerMode,
+          stepsTaken,
+          agentMode,
           latencyMs,
           errorMessage: "",
         });
         setSourcesDrawerOpen(true);
-      } else if (status === "INSUFFICIENT_EVIDENCE") {
+      } else if (status === "INSUFFICIENT_EVIDENCE" || status === "BUDGET_EXCEEDED") {
         updateTurnInSession(overrideUserId, sessionId, turnId, {
           phase: "insufficient",
           question: data.question || question,
+          trace,
+          plannerMode,
+          stepsTaken,
+          agentMode,
           latencyMs,
         });
       } else {
@@ -406,6 +434,8 @@ export default function App() {
               onInputChange={setAskInput}
               selectedSources={askSourceFilters}
               onToggleSource={handleToggleAskSource}
+              agentMode={agentMode}
+              onToggleAgentMode={() => setAgentMode((prev) => !prev)}
               onSubmitQuestion={(q) => runAsk(q)}
               onRetryTurn={(turn) => runAsk(turn.question, turn.userId, turn.id)}
               onAskAsUser={handleAskAsUser}

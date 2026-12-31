@@ -1,8 +1,9 @@
-"""Read-only agent tools with strict ACL enforcement and caller identity propagation.
+"""Read-only agent tools with strict SQL ACL middleware and caller identity propagation.
 
 Invariants:
 - All tools are strictly READ-ONLY.
-- Every tool call executes with the authenticated caller's identity (user_id and group_ids).
+- Every tool call passes through SqlAclMiddleware bound to the authenticated caller's identity.
+- Caller identity (user_id and group_ids) cannot be overridden by tool arguments.
 - ACL filtering is enforced at the database/repository boundary for every tool.
 - Unauthorized entities, documents, or threads return empty/denied results without leaking metadata.
 """
@@ -14,12 +15,15 @@ from typing import Any, Dict, List, Optional
 
 from app.indexing.repository import KnowledgeRepository
 from app.retrieval.hybrid import HybridRetriever
+from app.security.acl import SqlAclMiddleware
 
 logger = logging.getLogger(__name__)
 
+ALLOWED_SEARCH_MODES = ("lexical", "vector", "hybrid")
+
 
 class AgentTools:
-    """Read-only toolset bound to an authenticated caller's identity."""
+    """Read-only toolset gated by SqlAclMiddleware bound to an authenticated caller."""
 
     def __init__(
         self,
@@ -27,27 +31,63 @@ class AgentTools:
         repository: KnowledgeRepository,
         user_id: str,
         group_ids: List[str],
+        acl_middleware: Optional[SqlAclMiddleware] = None,
     ):
         self.retriever = retriever
         self.repository = repository
-        self.user_id = user_id
-        self.group_ids = group_ids
+        self.acl_middleware = acl_middleware or SqlAclMiddleware(
+            user_id=user_id,
+            group_ids=group_ids,
+        )
+        self.user_id = self.acl_middleware.user_id
+        self.group_ids = list(self.acl_middleware.group_ids)
 
-    def search(
+    def rag_search(
         self,
         query: str,
+        mode: str = "hybrid",
         limit: int = 5,
         source_types: Optional[List[str]] = None,
+        **extra_kwargs: Any,
     ) -> List[Dict[str, Any]]:
-        """Search enterprise knowledge using ACL-filtered hybrid retrieval."""
+        """Search enterprise knowledge via SQL ACL middleware using lexical, vector, or hybrid mode."""
+        clean_mode = (mode or "hybrid").strip().lower()
+        if clean_mode not in ALLOWED_SEARCH_MODES:
+            raise ValueError(
+                f"Unsupported search mode '{mode}'. Expected one of {ALLOWED_SEARCH_MODES}."
+            )
         clean_limit = min(max(1, limit), 20)
-        candidates = self.retriever.search(
-            query=query,
-            limit=clean_limit,
-            source_types=source_types,
-            user_id=self.user_id,
-            group_ids=self.group_ids,
-        )
+
+        def _run_search(
+            *,
+            user_id: str,
+            group_ids: List[str],
+        ) -> List[Any]:
+            if clean_mode == "lexical":
+                return self.retriever.lexical_retriever.search(
+                    query=query,
+                    limit=clean_limit,
+                    source_types=source_types,
+                    user_id=user_id,
+                    group_ids=group_ids,
+                )
+            if clean_mode == "vector":
+                return self.retriever.vector_retriever.search(
+                    query=query,
+                    limit=clean_limit,
+                    source_types=source_types,
+                    user_id=user_id,
+                    group_ids=group_ids,
+                )
+            return self.retriever.search(
+                query=query,
+                limit=clean_limit,
+                source_types=source_types,
+                user_id=user_id,
+                group_ids=group_ids,
+            )
+
+        candidates = self.acl_middleware.execute("rag_search", _run_search, **extra_kwargs)
         return [
             {
                 "chunk_id": c.chunk_id,
@@ -57,21 +97,39 @@ class AgentTools:
                 "snippet": c.snippet,
                 "url": c.source_url,
                 "score": round(c.score, 4),
+                "search_mode": clean_mode,
             }
             for c in candidates
         ]
 
-    def get_document(self, document_id: str) -> Dict[str, Any]:
-        """Retrieve a document by ID with ACL verification."""
+    def search(
+        self,
+        query: str,
+        limit: int = 5,
+        source_types: Optional[List[str]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Backwards-compatible alias for hybrid rag_search."""
+        return self.rag_search(
+            query=query,
+            mode="hybrid",
+            limit=limit,
+            source_types=source_types,
+        )
+
+    def get_document(self, document_id: str, **extra_kwargs: Any) -> Dict[str, Any]:
+        """Retrieve a document by ID with SQL ACL middleware enforcement."""
         clean_id = (document_id or "").strip()
         if not clean_id:
             return {"found": False, "error": "document_id cannot be blank"}
 
-        doc = self.repository.get_document(
-            document_id=clean_id,
-            user_id=self.user_id,
-            group_ids=self.group_ids,
-        )
+        def _fetch_doc(*, user_id: str, group_ids: List[str]) -> Any:
+            return self.repository.get_document(
+                document_id=clean_id,
+                user_id=user_id,
+                group_ids=group_ids,
+            )
+
+        doc = self.acl_middleware.execute("get_document", _fetch_doc, **extra_kwargs)
         if not doc:
             return {"found": False, "error": "Document not found or access denied"}
 
@@ -91,18 +149,22 @@ class AgentTools:
         self,
         entity_id: str,
         relationship_type: Optional[str] = None,
+        **extra_kwargs: Any,
     ) -> List[Dict[str, Any]]:
-        """Retrieve related entities and relationships with ACL projection."""
+        """Retrieve related entities and relationships with SQL ACL middleware projection."""
         clean_id = (entity_id or "").strip()
         if not clean_id:
             return []
 
-        rel_tuples = self.repository.get_relationships_for_entity(
-            entity_id=clean_id,
-            relationship_type=relationship_type,
-            user_id=self.user_id,
-            group_ids=self.group_ids,
-        )
+        def _fetch_related(*, user_id: str, group_ids: List[str]) -> List[Any]:
+            return self.repository.get_relationships_for_entity(
+                entity_id=clean_id,
+                relationship_type=relationship_type,
+                user_id=user_id,
+                group_ids=group_ids,
+            )
+
+        rel_tuples = self.acl_middleware.execute("get_related", _fetch_related, **extra_kwargs)
 
         return [
             {
@@ -119,19 +181,23 @@ class AgentTools:
         self,
         channel_id: str,
         thread_ts: str,
+        **extra_kwargs: Any,
     ) -> List[Dict[str, Any]]:
-        """Retrieve Slack thread messages with ACL enforcement."""
+        """Retrieve Slack thread messages with SQL ACL middleware enforcement."""
         clean_channel = (channel_id or "").strip()
         clean_ts = (thread_ts or "").strip()
         if not clean_channel or not clean_ts:
             return []
 
-        chunks = self.repository.get_thread(
-            channel_id=clean_channel,
-            thread_ts=clean_ts,
-            user_id=self.user_id,
-            group_ids=self.group_ids,
-        )
+        def _fetch_thread(*, user_id: str, group_ids: List[str]) -> List[Any]:
+            return self.repository.get_thread(
+                channel_id=clean_channel,
+                thread_ts=clean_ts,
+                user_id=user_id,
+                group_ids=group_ids,
+            )
+
+        chunks = self.acl_middleware.execute("get_thread", _fetch_thread, **extra_kwargs)
 
         return [
             {

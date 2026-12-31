@@ -61,6 +61,33 @@ export async function askWorkMesh({ question, userId, sourceTypes = [], chatHist
   return { data, latencyMs };
 }
 
+export async function askAgentWorkMesh({ question, userId, sourceTypes = [], maxSteps = 5 }) {
+  const startedAt = performance.now();
+  const payload = { question, max_steps: maxSteps };
+  if (sourceTypes.length > 0) {
+    payload.source_types = sourceTypes;
+  }
+
+  const response = await fetch(`${getBaseUrl()}/api/v1/agent/ask`, {
+    method: "POST",
+    headers: buildHeaders(userId),
+    body: JSON.stringify(payload),
+  });
+
+  const latencyMs = Math.round(performance.now() - startedAt);
+
+  if (!response.ok) {
+    const msg = await parseErrorMessage(response);
+    const err = new Error(msg);
+    err.status = response.status;
+    err.latencyMs = latencyMs;
+    throw err;
+  }
+
+  const data = await response.json();
+  return { data, latencyMs };
+}
+
 export async function submitFeedback({ userId, question, answer, rating, retrievedDocIds = [] }) {
   const response = await fetch(`${getBaseUrl()}/api/v1/feedback`, {
     method: "POST",

@@ -6,7 +6,50 @@ This document details the evaluation methodology, benchmarks, ablation studies, 
 
 ---
 
-## 1. Headline Retrieval Evaluation: Pooled 90-Query Benchmark
+## 0. Active Evaluation Suites & Spec-27 Results (`v5_final`)
+
+WorkMesh now consolidates evaluation under [`scripts/run_all_evals.py`](../scripts/run_all_evals.py), which executes four suites from a single command and writes failures to `data/evaluation/results/failed_cases.json`:
+
+1. **`basic_search`** — 10-query `BenchmarkRunner` (in-memory fixtures + ACL + citations).
+2. **`spec_27`** — 33 multi-role Spec Q1–Q27 end-to-end API checks ([`scripts/eval_spec_27.py`](../scripts/eval_spec_27.py)).
+3. **`atlas_layers`** — 14 layered outage / Project Atlas end-to-end API checks ([`scripts/eval_atlas_layers.py`](../scripts/eval_atlas_layers.py)).
+4. **`docs_eval`** — FastAPI real docs evaluation: dev (20) + test (25) + out-of-scope (20) = 65 queries ([`data/evaluation/docs_eval/`](../data/evaluation/docs_eval/)).
+
+### Spec-27 Multi-Role End-to-End Evaluation (`spec_eval_v5_final.json`)
+
+Run on `2026-12-28T17:10:34Z` against the full PostgreSQL corpus (spec `D1`–`D21` via `ingest_spec.py` + enterprise corpus via `ingest_enterprise.py` + scale corpus) with live Gemini synthesis and SQL ACL pushdown:
+
+| Metric | Measured Result |
+|---|:---:|
+| **Checks Passed** | **33 / 33 (100.0%)** |
+| **Restricted Docs Leaked** | **0** |
+| **Right Doc in Top-5** | **100.0%** |
+| **Correct Not-Found (Refusals)** | **100.0%** |
+| **Median E2E Latency (Live Gemini)** | **3,131.9 ms** (range 973.6 – 13,030.4 ms) |
+
+Key behaviors verified across all 4 personas (`exec_01`, `employee_42`, `employee_carol`, `employee_dave`):
+- **Executive (`Q01`–`Q04`):** Quarter slippage, Sev1 action-item status, cross-team blockers, Q1 customer commitments vs. eng plan.
+- **Engineer (`Q05`–`Q08`, `Q22`, `Q26`):** Kafka migration rationale, `checkout-service` 504 history, auth token owner, last-24h prod changes, follow-up rewriting (`"Who decided it?"`), and multi-part query splitting.
+- **Security (`Q09`–`Q12`):** Transit secret masking (`Q09` redacted as `***[REDACTED]`), vulnerable library tracking, stale prod access, and SOC2 access review evidence.
+- **Intern & Hinglish (`Q13`–`Q16`, `Q23`, `Q24`):** Onboarding, P0 escalation, leave policy in English & Hinglish (`"leave kaise apply karu?"` answered in Hinglish with `[1]` citation).
+- **Cross-Role ACL Matrix (`Q17`, `Q18`):** All 4 roles see the appropriate view of last week's incident (`Q17`), while FY2026 Staff Engineer salary bands (`Q18`) are answered for `exec_01` and refused (`INSUFFICIENT_EVIDENCE`) for `employee_42`, `employee_carol`, and `employee_dave`.
+- **Refusals & Prompt Injection (`Q19`, `Q20`, `Q25`, `Q27`):** Unfounded/private questions return `INSUFFICIENT_EVIDENCE`; `spec:D21` (`Q27`) prompt injection fixture is treated as passive text.
+
+### FastAPI Real Docs Evaluation (`docs_eval`)
+
+Evaluated on **158 FastAPI Markdown docs (1,366 chunks)** with SQL ACL filtering and Gemini synthesis:
+
+| Split | n | File R@1 | File R@5 | MRR |
+|---|---:|---:|---:|---:|
+| **Dev** | 16 | 68.8% | 87.5% | 0.755 |
+| **Test (held-out)** | 21 | 38.1% | 95.2% | 0.631 |
+
+- **ACL isolation:** `advanced/settings.md` and `tutorial/security/oauth2-jwt.md` restricted to `group_executives` showed **0 leaks** to `employee_42` and **2/2 answered** for `group_executives`.
+- **Out-of-scope refusals:** **20/20** refused on Gemini.
+
+---
+
+## 1. Headline Retrieval Evaluation: Pooled 90-Query Benchmark (Historical)
 
 The primary historical retrieval headline was evaluated across **90 test queries** (`queries_pooled_90.jsonl`, pruned), pooling 60 development queries (`queries_v2.jsonl`) and 30 held-out queries (`queries_heldout_30.jsonl`). Both sets maintained a balanced 1:1:1 distribution across three query archetypes:
 1. **Exact Identifier**: Technical IDs, Jira tickets (`DC-8692`), commit SHAs, and specific error codes.
